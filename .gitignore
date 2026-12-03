@@ -1,0 +1,30 @@
+# Build outputs and Flutter/Dart tooling
+build/
+**/build/
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+**/.flutter-plugins*
+.pub-cache/
+.pub/
+**/coverage/
+
+# IDE and editor files
+.idea/
+**/.idea/
+.vscode/
+**/.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Environment / secrets
+.env
+.env.*
+*.jks
+*.keystore
+
+# OS
+.DS_Store
+Thumbs.db
