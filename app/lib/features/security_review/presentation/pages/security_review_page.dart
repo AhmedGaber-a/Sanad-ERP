@@ -1,0 +1,306 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/error/failure.dart';
+import '../../../../core/router/routes.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/widgets/empty_view.dart';
+import '../../../../core/widgets/error_view.dart';
+import '../../../../core/widgets/loading_view.dart';
+import '../../../../core/widgets/status_badge.dart';
+import '../providers/security_review_providers.dart';
+
+class SecurityReviewPage extends ConsumerStatefulWidget {
+  const SecurityReviewPage({super.key, this.initialSubmissionId});
+
+  final String? initialSubmissionId;
+
+  @override
+  ConsumerState<SecurityReviewPage> createState() => _SecurityReviewPageState();
+}
+
+class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
+  final _filterController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.initialSubmissionId?.trim() ?? '';
+    if (id.isNotEmpty) {
+      _filterController.text = id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(securityFilterSubmissionIdProvider.notifier).state = id;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _filterController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reviewsAsync = ref.watch(securityReviewsListProvider);
+    final textTheme = Theme.of(context).textTheme;
+
+    return AppScaffold(
+      title: 'الفحص الأمني اليدوي',
+      currentRoute: AppRoutes.securityReview,
+      actions: [
+        IconButton(
+          onPressed: () => ref.invalidate(securityReviewsListProvider),
+          icon: const Icon(Icons.refresh_rounded),
+          tooltip: 'تحديث',
+        ),
+      ],
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showDialog<void>(
+          context: context,
+          builder: (_) => _CreateSecurityReviewDialog(
+            initialSubmissionId: _filterController.text.trim(),
+          ),
+        ),
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.background,
+        icon: const Icon(Icons.verified_user_rounded),
+        label: const Text('تسجيل فحص أمني'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceBlue,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    'فحص يدوي استرشادي لكل تسليم (مجتاز أو توجد ملاحظة) دون حجب تلقائي.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _filterController,
+                        decoration: const InputDecoration(
+                          hintText: 'تصفية بمعرّف التسليم (اختياري)...',
+                          prefixIcon: Icon(Icons.search_rounded),
+                        ),
+                        onSubmitted: (v) {
+                          ref
+                              .read(securityFilterSubmissionIdProvider.notifier)
+                              .state = v.trim();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    ElevatedButton(
+                      onPressed: () {
+                        ref
+                            .read(securityFilterSubmissionIdProvider.notifier)
+                            .state = _filterController.text.trim();
+                      },
+                      child: const Text('تطبيق'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: reviewsAsync.when(
+              loading: () => const LoadingView(),
+              error: (error, _) => ErrorView(
+                message: error is Failure
+                    ? error.message
+                    : 'تعذر تحميل الفحوصات الأمنية',
+                isInDevelopment: error is FeatureNotAvailableFailure,
+                onRetry: () => ref.invalidate(securityReviewsListProvider),
+              ),
+              data: (items) {
+                if (items.isEmpty) {
+                  return const EmptyView(
+                    title: 'لا توجد فحوصات أمنية مسجلة',
+                    icon: Icons.verified_user_rounded,
+                  );
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 88),
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final r = items[index];
+                    return Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'التسليم: ${r.submissionId}',
+                                  style: textTheme.titleMedium,
+                                ),
+                              ),
+                              StatusBadge(code: r.result),
+                            ],
+                          ),
+                          if (r.notes != null && r.notes!.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text('الملاحظات: ${r.notes}',
+                                style: textTheme.bodyMedium),
+                          ],
+                          const SizedBox(height: 6),
+                          Text(
+                            'التاريخ: ${AppFormatters.formatDateTime(r.createdAt)}',
+                            style: textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CreateSecurityReviewDialog extends ConsumerStatefulWidget {
+  const _CreateSecurityReviewDialog({this.initialSubmissionId = ''});
+
+  final String initialSubmissionId;
+
+  @override
+  ConsumerState<_CreateSecurityReviewDialog> createState() =>
+      _CreateSecurityReviewDialogState();
+}
+
+class _CreateSecurityReviewDialogState
+    extends ConsumerState<_CreateSecurityReviewDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _submissionIdController;
+  final _notesController = TextEditingController();
+  String _result = 'PASSED';
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _submissionIdController =
+        TextEditingController(text: widget.initialSubmissionId);
+  }
+
+  @override
+  void dispose() {
+    _submissionIdController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final (ok, msg) = await ref.read(securityReviewActionsProvider).submit(
+          submissionId: _submissionIdController.text,
+          result: _result,
+          notes: _notesController.text,
+        );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } else {
+      setState(() => _error = msg);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isBusy = ref.watch(securityReviewSubmittingProvider);
+    return AlertDialog(
+      title: const Text('تسجيل فحص أمني'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _submissionIdController,
+              enabled: !isBusy,
+              validator: (v) =>
+                  AppValidators.validateRequired(v, label: 'معرّف التسليم'),
+              decoration: const InputDecoration(labelText: 'معرّف التسليم *'),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('مجتاز'),
+                  selected: _result == 'PASSED',
+                  selectedColor: AppColors.successBg,
+                  onSelected: (_) => setState(() => _result = 'PASSED'),
+                ),
+                ChoiceChip(
+                  label: const Text('توجد ملاحظة أمنية'),
+                  selected: _result == 'ISSUE',
+                  selectedColor: AppColors.errorBg,
+                  onSelected: (_) => setState(() => _result = 'ISSUE'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _notesController,
+              enabled: !isBusy,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'ملاحظات الفحص (اختياري)',
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: const TextStyle(color: AppColors.error)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: isBusy ? null : () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: isBusy ? null : _submit,
+          child: const Text('حفظ'),
+        ),
+      ],
+    );
+  }
+}
