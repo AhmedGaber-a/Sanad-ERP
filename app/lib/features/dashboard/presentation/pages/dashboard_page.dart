@@ -163,8 +163,104 @@ class _DashboardContent extends StatelessWidget {
             const SizedBox(height: 24),
             if (summary.academicStatus != null) ...[
               _AcademicStatusCard(status: summary.academicStatus!),
+              const SizedBox(height: 24),
             ],
+            Text('سير العمل اليومي', style: textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _QuickWorkflowTile(
+                  title: 'مراجعة التسليمات المعلّقة',
+                  subtitle: 'اعتماد الدرجات وإرسال الملاحظات',
+                  icon: Icons.assignment_turned_in_rounded,
+                  onTap: () => context.go(
+                    '${AppRoutes.submissions}?status=PENDING',
+                  ),
+                ),
+                _QuickWorkflowTile(
+                  title: 'إدارة الشركات والحالات',
+                  subtitle: 'متابعة مراحل العمل والتقييم المهني',
+                  icon: Icons.business_rounded,
+                  onTap: () => context.go(AppRoutes.companies),
+                ),
+                _QuickWorkflowTile(
+                  title: 'إشراف المجتمع',
+                  subtitle: 'اعتماد المنشورات وتقييم قرارات الذكاء',
+                  icon: Icons.forum_rounded,
+                  onTap: () => context.go(AppRoutes.community),
+                ),
+                _QuickWorkflowTile(
+                  title: 'تذاكر الطلاب',
+                  subtitle: 'متابعة التذاكر وتحديث حالتها',
+                  icon: Icons.support_agent_rounded,
+                  onTap: () => context.go(AppRoutes.tickets),
+                ),
+              ],
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickWorkflowTile extends StatelessWidget {
+  const _QuickWorkflowTile({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return SizedBox(
+      width: 260,
+      child: Material(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: AppColors.surfaceBlue,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: AppColors.primary, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: textTheme.titleSmall),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

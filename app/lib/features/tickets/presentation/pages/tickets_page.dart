@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/router/routes.dart';
@@ -10,6 +11,8 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../students/domain/entities/student.dart';
+import '../../../students/presentation/providers/students_providers.dart';
 import '../../domain/entities/ticket.dart';
 import '../providers/tickets_providers.dart';
 
@@ -19,6 +22,11 @@ class TicketsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ticketsAsync = ref.watch(ticketsListProvider);
+    final students =
+        ref.watch(studentsDirectoryProvider).valueOrNull ?? const [];
+    final studentsById = <String, StudentSummary>{
+      for (final s in students) s.id: s,
+    };
     final isBusy = ref.watch(ticketUpdatingProvider);
     final textTheme = Theme.of(context).textTheme;
 
@@ -52,6 +60,9 @@ class TicketsPage extends ConsumerWidget {
             separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
               final ticket = tickets[index];
+              final student = ticket.studentId != null
+                  ? studentsById[ticket.studentId!]
+                  : null;
               return Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -81,8 +92,17 @@ class TicketsPage extends ConsumerWidget {
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 12,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        if (ticket.studentId != null &&
+                        if (student != null)
+                          Text(
+                            'الطالب: ${student.fullName} (${student.email})',
+                            style: textTheme.bodySmall?.copyWith(
+                              color: AppColors.textPrimary,
+                            ),
+                          )
+                        else if (ticket.studentId != null &&
                             ticket.studentId!.isNotEmpty)
                           Text(
                             'الطالب: ${ticket.studentId}',
@@ -98,6 +118,18 @@ class TicketsPage extends ConsumerWidget {
                           'التاريخ: ${AppFormatters.formatDateTime(ticket.createdAt)}',
                           style: textTheme.bodySmall,
                         ),
+                        if (ticket.studentId != null &&
+                            ticket.studentId!.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () => context.push(
+                              AppRoutes.studentDetails(ticket.studentId!),
+                            ),
+                            icon: const Icon(
+                              Icons.person_search_rounded,
+                              size: 16,
+                            ),
+                            label: const Text('ملف الطالب'),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 12),

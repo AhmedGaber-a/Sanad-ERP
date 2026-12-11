@@ -237,8 +237,30 @@ class _CreateProjectDialogState extends ConsumerState<_CreateProjectDialog> {
                   validator: (v) =>
                       AppValidators.validateRequired(v, label: 'المجال'),
                   decoration: const InputDecoration(
-                    labelText: 'المجال (مثال: برمجة / شبكات / أعمال) *',
+                    labelText: 'المجال *',
+                    hintText: 'اختر مجالاً أو اكتب تخصصاً مخصصاً',
                   ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final d in const [
+                      'برمجة وتطبيقات',
+                      'أمن سيبراني',
+                      'الحوسبة السحابية',
+                      'إنترنت الأشياء',
+                      'متعدد التخصصات',
+                    ])
+                      ActionChip(
+                        label: Text(d, style: textTheme.labelSmall),
+                        backgroundColor: AppColors.surfaceBlue,
+                        onPressed: isSubmitting
+                            ? null
+                            : () => _domainController.text = d,
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 14),
                 Text('نوع التنفيذ:', style: textTheme.labelLarge),

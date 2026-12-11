@@ -11,6 +11,8 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../submissions/domain/entities/submission.dart';
+import '../../../submissions/presentation/providers/submissions_providers.dart';
 import '../providers/security_review_providers.dart';
 
 class SecurityReviewPage extends ConsumerStatefulWidget {
@@ -47,6 +49,12 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
   @override
   Widget build(BuildContext context) {
     final reviewsAsync = ref.watch(securityReviewsListProvider);
+    final submissions =
+        ref.watch(submissionsDirectoryProvider).valueOrNull ?? const [];
+    final submissionsById = <String, SubmissionItem>{
+      for (final s in submissions) s.id: s,
+    };
+    final selectedSubmissionId = ref.watch(securityFilterSubmissionIdProvider);
     final textTheme = Theme.of(context).textTheme;
 
     return AppScaffold(
@@ -54,7 +62,10 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
       currentRoute: AppRoutes.securityReview,
       actions: [
         IconButton(
-          onPressed: () => ref.invalidate(securityReviewsListProvider),
+          onPressed: () {
+            ref.invalidate(securityReviewsListProvider);
+            ref.invalidate(submissionsDirectoryProvider);
+          },
           icon: const Icon(Icons.refresh_rounded),
           tooltip: 'تحديث',
         ),
@@ -63,7 +74,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
         onPressed: () => showDialog<void>(
           context: context,
           builder: (_) => _CreateSecurityReviewDialog(
-            initialSubmissionId: _filterController.text.trim(),
+            initialSubmissionId: selectedSubmissionId,
           ),
         ),
         backgroundColor: AppColors.primary,
@@ -93,33 +104,69 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _filterController,
-                        decoration: const InputDecoration(
-                          hintText: 'تصفية بمعرّف التسليم (اختياري)...',
-                          prefixIcon: Icon(Icons.search_rounded),
+                if (submissions.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedSubmissionId.isEmpty
+                        ? ''
+                        : (submissionsById.containsKey(selectedSubmissionId)
+                            ? selectedSubmissionId
+                            : ''),
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'تصفية حسب التسليم',
+                      prefixIcon: Icon(Icons.filter_alt_rounded),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: '',
+                        child: Text('كل التسليمات'),
+                      ),
+                      ...submissions.map(
+                        (s) => DropdownMenuItem<String>(
+                          value: s.id,
+                          child: Text(
+                            '${s.projectTitle} — ${s.submitterName} (${AppFormatters.projectTypeLabel(s.type)})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        onSubmitted: (v) {
+                      ),
+                    ],
+                    onChanged: (v) {
+                      ref
+                          .read(securityFilterSubmissionIdProvider.notifier)
+                          .state = v ?? '';
+                    },
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _filterController,
+                          decoration: const InputDecoration(
+                            hintText: 'تصفية بمعرّف التسليم (اختياري)...',
+                            prefixIcon: Icon(Icons.search_rounded),
+                          ),
+                          onSubmitted: (v) {
+                            ref
+                                .read(
+                                  securityFilterSubmissionIdProvider.notifier,
+                                )
+                                .state = v.trim();
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      ElevatedButton(
+                        onPressed: () {
                           ref
                               .read(securityFilterSubmissionIdProvider.notifier)
-                              .state = v.trim();
+                              .state = _filterController.text.trim();
                         },
+                        child: const Text('تطبيق'),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton(
-                      onPressed: () {
-                        ref
-                            .read(securityFilterSubmissionIdProvider.notifier)
-                            .state = _filterController.text.trim();
-                      },
-                      child: const Text('تطبيق'),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -146,6 +193,10 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final r = items[index];
+                    final sub = submissionsById[r.submissionId];
+                    final heading = sub != null
+                        ? '${sub.projectTitle} — ${sub.submitterName}'
+                        : 'التسليم: ${r.submissionId}';
                     return Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -160,7 +211,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'التسليم: ${r.submissionId}',
+                                  heading,
                                   style: textTheme.titleMedium,
                                 ),
                               ),
@@ -206,14 +257,19 @@ class _CreateSecurityReviewDialogState
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _submissionIdController;
   final _notesController = TextEditingController();
+  String? _selectedSubmissionId;
+  bool _useManualId = false;
   String _result = 'PASSED';
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _submissionIdController =
-        TextEditingController(text: widget.initialSubmissionId);
+    final initial = widget.initialSubmissionId.trim();
+    _submissionIdController = TextEditingController(text: initial);
+    if (initial.isNotEmpty) {
+      _selectedSubmissionId = initial;
+    }
   }
 
   @override
@@ -225,8 +281,11 @@ class _CreateSecurityReviewDialogState
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final submissionId = (!_useManualId && _selectedSubmissionId != null)
+        ? _selectedSubmissionId!
+        : _submissionIdController.text;
     final (ok, msg) = await ref.read(securityReviewActionsProvider).submit(
-          submissionId: _submissionIdController.text,
+          submissionId: submissionId,
           result: _result,
           notes: _notesController.text,
         );
@@ -242,6 +301,9 @@ class _CreateSecurityReviewDialogState
   @override
   Widget build(BuildContext context) {
     final isBusy = ref.watch(securityReviewSubmittingProvider);
+    final submissions =
+        ref.watch(submissionsDirectoryProvider).valueOrNull ?? const [];
+
     return AlertDialog(
       title: const Text('تسجيل فحص أمني'),
       content: Form(
@@ -250,13 +312,53 @@ class _CreateSecurityReviewDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextFormField(
-              controller: _submissionIdController,
-              enabled: !isBusy,
-              validator: (v) =>
-                  AppValidators.validateRequired(v, label: 'معرّف التسليم'),
-              decoration: const InputDecoration(labelText: 'معرّف التسليم *'),
-            ),
+            if (submissions.isNotEmpty && !_useManualId)
+              DropdownButtonFormField<String>(
+                initialValue: (_selectedSubmissionId != null &&
+                        submissions.any((s) => s.id == _selectedSubmissionId))
+                    ? _selectedSubmissionId
+                    : null,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'التسليم *'),
+                items: submissions
+                    .map(
+                      (s) => DropdownMenuItem<String>(
+                        value: s.id,
+                        child: Text(
+                          '${s.projectTitle} — ${s.submitterName} (${AppFormatters.projectTypeLabel(s.type)})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                validator: (v) =>
+                    (v == null || v.isEmpty) ? 'يرجى اختيار التسليم' : null,
+                onChanged: isBusy
+                    ? null
+                    : (v) => setState(() => _selectedSubmissionId = v),
+              )
+            else
+              TextFormField(
+                controller: _submissionIdController,
+                enabled: !isBusy,
+                validator: (v) =>
+                    AppValidators.validateRequired(v, label: 'معرّف التسليم'),
+                decoration: const InputDecoration(labelText: 'معرّف التسليم *'),
+              ),
+            if (submissions.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton(
+                  onPressed: isBusy
+                      ? null
+                      : () => setState(() => _useManualId = !_useManualId),
+                  child: Text(
+                    _useManualId
+                        ? 'الاختيار من قائمة التسليمات'
+                        : 'إدخال المعرّف يدوياً',
+                  ),
+                ),
+              ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,

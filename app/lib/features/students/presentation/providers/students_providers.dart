@@ -65,3 +65,18 @@ final studentDetailProvider =
     failure: (failure) => throw failure,
   );
 });
+
+/// Lightweight student directory (up to 100 items) used for picker dropdowns
+/// and ID-to-name resolution across modules without manual CUID typing.
+final studentsDirectoryProvider =
+    FutureProvider.autoDispose<List<StudentSummary>>((ref) async {
+  final result = await ref.watch(getStudentsUseCaseProvider)(
+    search: '',
+    page: 1,
+    limit: 100,
+  );
+  return result.when(
+    success: (data) => data.items,
+    failure: (_) => const <StudentSummary>[],
+  );
+});

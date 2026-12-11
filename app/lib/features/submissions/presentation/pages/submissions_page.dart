@@ -25,6 +25,10 @@ class SubmissionsPage extends ConsumerStatefulWidget {
 }
 
 class _SubmissionsPageState extends ConsumerState<SubmissionsPage> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  SubmissionItem? _selected;
+
   @override
   void initState() {
     super.initState();
@@ -44,16 +48,36 @@ class _SubmissionsPageState extends ConsumerState<SubmissionsPage> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<SubmissionItem> _filterItems(List<SubmissionItem> items) {
+    if (_searchQuery.isEmpty) return items;
+    final q = _searchQuery.toLowerCase();
+    return items.where((item) {
+      return item.projectTitle.toLowerCase().contains(q) ||
+          item.submitterName.toLowerCase().contains(q) ||
+          item.submitterEmail.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final filter = ref.watch(submissionsFilterProvider);
     final submissionsAsync = ref.watch(submissionsListProvider);
+    final isWideWorkspace = MediaQuery.sizeOf(context).width >= 980;
 
     return AppScaffold(
-      title: 'التسليمات',
+      title: 'التسليمات والمراجعة',
       currentRoute: AppRoutes.submissions,
       actions: [
         IconButton(
-          onPressed: () => ref.invalidate(submissionsListProvider),
+          onPressed: () {
+            setState(() => _selected = null);
+            ref.invalidate(submissionsListProvider);
+          },
           icon: const Icon(Icons.refresh_rounded),
           tooltip: 'تحديث',
         ),
@@ -63,7 +87,10 @@ class _SubmissionsPageState extends ConsumerState<SubmissionsPage> {
         children: [
           _FilterBar(
             filter: filter,
+            searchController: _searchController,
+            onSearchChanged: (v) => setState(() => _searchQuery = v.trim()),
             onChanged: (next) {
+              setState(() => _selected = null);
               ref.read(submissionsFilterProvider.notifier).state = next;
             },
           ),
@@ -77,16 +104,65 @@ class _SubmissionsPageState extends ConsumerState<SubmissionsPage> {
                 isInDevelopment: error is FeatureNotAvailableFailure,
                 onRetry: () => ref.invalidate(submissionsListProvider),
               ),
-              data: (items) {
+              data: (rawItems) {
+                final items = _filterItems(rawItems);
                 if (items.isEmpty) {
                   return const EmptyView(
                     title: 'لا توجد تسليمات مطابقة للتصفية الحالية',
                     icon: Icons.assignment_turned_in_rounded,
                   );
                 }
-                return _SubmissionsList(
-                  items: items,
-                  onTapItem: (item) => _openDetailsDialog(context, item),
+
+                if (!isWideWorkspace) {
+                  return _SubmissionsList(
+                    items: items,
+                    selectedId: null,
+                    onTapItem: (item) => showDialog<void>(
+                      context: context,
+                      builder: (_) => Dialog(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: _SubmissionDetailPanel(
+                            item: item,
+                            isDialog: true,
+                            onReviewed: () => Navigator.of(context).pop(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                final activeSelection = _selected != null &&
+                        items.any((e) => e.id == _selected!.id)
+                    ? items.firstWhere((e) => e.id == _selected!.id)
+                    : items.first;
+
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: _SubmissionsList(
+                        items: items,
+                        selectedId: activeSelection.id,
+                        onTapItem: (item) => setState(() => _selected = item),
+                      ),
+                    ),
+                    VerticalDivider(width: 1, color: AppColors.border),
+                    Expanded(
+                      flex: 6,
+                      child: Container(
+                        color: AppColors.background,
+                        child: _SubmissionDetailPanel(
+                          key: ValueKey('${activeSelection.id}_${activeSelection.status}'),
+                          item: activeSelection,
+                          isDialog: false,
+                          onReviewed: () => setState(() => _selected = null),
+                        ),
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -95,25 +171,19 @@ class _SubmissionsPageState extends ConsumerState<SubmissionsPage> {
       ),
     );
   }
-
-  Future<void> _openDetailsDialog(
-    BuildContext context,
-    SubmissionItem item,
-  ) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => _SubmissionReviewDialog(item: item),
-    );
-  }
 }
 
 class _FilterBar extends StatelessWidget {
   const _FilterBar({
     required this.filter,
+    required this.searchController,
+    required this.onSearchChanged,
     required this.onChanged,
   });
 
   final SubmissionsFilter filter;
+  final TextEditingController searchController;
+  final ValueChanged<String> onSearchChanged;
   final void Function(SubmissionsFilter) onChanged;
 
   @override
@@ -124,29 +194,45 @@ class _FilterBar extends StatelessWidget {
         color: AppColors.background,
         border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ChoiceChipGroup(
-            label: 'النوع:',
-            options: const [
-              ('solo', 'فردي'),
-              ('team', 'جماعي'),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _ChoiceChipGroup(
+                label: 'النوع:',
+                options: const [
+                  ('solo', 'فردي'),
+                  ('team', 'جماعي'),
+                ],
+                selected: filter.type,
+                onSelected: (type) => onChanged(filter.copyWith(type: type)),
+              ),
+              _ChoiceChipGroup(
+                label: 'الحالة:',
+                options: const [
+                  ('PENDING', 'بانتظار المراجعة'),
+                  ('APPROVED', 'مقبول'),
+                  ('REJECTED', 'مرفوض'),
+                ],
+                selected: filter.status,
+                onSelected: (status) =>
+                    onChanged(filter.copyWith(status: status)),
+              ),
             ],
-            selected: filter.type,
-            onSelected: (type) => onChanged(filter.copyWith(type: type)),
           ),
-          _ChoiceChipGroup(
-            label: 'الحالة:',
-            options: const [
-              ('PENDING', 'بانتظار المراجعة'),
-              ('APPROVED', 'مقبول'),
-              ('REJECTED', 'مرفوض'),
-            ],
-            selected: filter.status,
-            onSelected: (status) => onChanged(filter.copyWith(status: status)),
+          const SizedBox(height: 12),
+          TextField(
+            controller: searchController,
+            onChanged: onSearchChanged,
+            decoration: const InputDecoration(
+              hintText: 'ابحث باسم الطالب أو اسم المشروع...',
+              prefixIcon: Icon(Icons.search_rounded),
+              isDense: true,
+            ),
           ),
         ],
       ),
@@ -202,67 +288,27 @@ class _ChoiceChipGroup extends StatelessWidget {
 class _SubmissionsList extends StatelessWidget {
   const _SubmissionsList({
     required this.items,
+    required this.selectedId,
     required this.onTapItem,
   });
 
   final List<SubmissionItem> items;
+  final String? selectedId;
   final void Function(SubmissionItem) onTapItem;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final isWide = MediaQuery.sizeOf(context).width >= 760;
-
-    if (isWide) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.background,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: DataTable(
-            headingRowColor:
-                WidgetStateProperty.all(AppColors.surfaceBlue),
-            columns: const [
-              DataColumn(label: Text('الطالب / الفريق')),
-              DataColumn(label: Text('المشروع')),
-              DataColumn(label: Text('التاريخ')),
-              DataColumn(label: Text('الحالة')),
-              DataColumn(label: Text('التقييم')),
-            ],
-            rows: items.map((item) {
-              return DataRow(
-                onSelectChanged: (_) => onTapItem(item),
-                cells: [
-                  DataCell(Text(item.submitterName)),
-                  DataCell(Text(item.projectTitle)),
-                  DataCell(Text(AppFormatters.formatDate(item.createdAt))),
-                  DataCell(StatusBadge(code: item.status)),
-                  DataCell(
-                    Text(
-                      item.grade != null
-                          ? AppFormatters.formatNumber(item.grade!)
-                          : '—',
-                    ),
-                  ),
-                ],
-              );
-            }).toList(),
-          ),
-        ),
-      );
-    }
 
     return ListView.separated(
       padding: const EdgeInsets.all(20),
       itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final item = items[index];
+        final isSelected = selectedId == item.id;
         return Material(
-          color: AppColors.surfaceBlue,
+          color: isSelected ? AppColors.surfaceBlue : AppColors.background,
           borderRadius: BorderRadius.circular(16),
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
@@ -271,7 +317,10 @@ class _SubmissionsList extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(
+                  color: isSelected ? AppColors.primary : AppColors.border,
+                  width: isSelected ? 1.5 : 1,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,7 +332,11 @@ class _SubmissionsList extends StatelessWidget {
                           item.projectTitle.isEmpty
                               ? 'مشروع عملي'
                               : item.projectTitle,
-                          style: textTheme.titleMedium,
+                          style: textTheme.titleMedium?.copyWith(
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
+                          ),
                         ),
                       ),
                       StatusBadge(code: item.status),
@@ -295,9 +348,22 @@ class _SubmissionsList extends StatelessWidget {
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    'تاريخ التسليم: ${AppFormatters.formatDate(item.createdAt)}',
-                    style: textTheme.bodySmall,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'تاريخ التسليم: ${AppFormatters.formatDate(item.createdAt)}',
+                        style: textTheme.bodySmall,
+                      ),
+                      if (item.grade != null)
+                        Text(
+                          'الدرجة: ${AppFormatters.formatNumber(item.grade!)}/١٠٠',
+                          style: textTheme.labelMedium?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -309,18 +375,25 @@ class _SubmissionsList extends StatelessWidget {
   }
 }
 
-class _SubmissionReviewDialog extends ConsumerStatefulWidget {
-  const _SubmissionReviewDialog({required this.item});
+class _SubmissionDetailPanel extends ConsumerStatefulWidget {
+  const _SubmissionDetailPanel({
+    super.key,
+    required this.item,
+    required this.isDialog,
+    required this.onReviewed,
+  });
 
   final SubmissionItem item;
+  final bool isDialog;
+  final VoidCallback onReviewed;
 
   @override
-  ConsumerState<_SubmissionReviewDialog> createState() =>
-      _SubmissionReviewDialogState();
+  ConsumerState<_SubmissionDetailPanel> createState() =>
+      _SubmissionDetailPanelState();
 }
 
-class _SubmissionReviewDialogState
-    extends ConsumerState<_SubmissionReviewDialog> {
+class _SubmissionDetailPanelState
+    extends ConsumerState<_SubmissionDetailPanel> {
   final _formKey = GlobalKey<FormState>();
   final _gradeController = TextEditingController();
   final _feedbackController = TextEditingController();
@@ -367,7 +440,7 @@ class _SubmissionReviewDialogState
 
     if (!mounted) return;
     if (ok) {
-      Navigator.of(context).pop();
+      widget.onReviewed();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تم حفظ نتيجة المراجعة بنجاح')),
       );
@@ -382,212 +455,229 @@ class _SubmissionReviewDialogState
     final textTheme = Theme.of(context).textTheme;
     final isSubmitting = ref.watch(submissionReviewSubmittingProvider);
 
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 540),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'تفاصيل التسليم',
-                        style: textTheme.titleLarge,
-                      ),
-                    ),
-                    StatusBadge(code: item.status),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _DetailLine(label: 'المشروع', value: item.projectTitle),
-                _DetailLine(
-                  label: 'النوع',
-                  value: AppFormatters.projectTypeLabel(item.type),
-                ),
-                _DetailLine(label: 'المُسلِّم', value: item.submitterName),
-                if (item.submitterEmail.isNotEmpty)
-                  _DetailLine(
-                    label: 'البريد الإلكتروني',
-                    value: item.submitterEmail,
-                  ),
-                if (item.teamMembers.isNotEmpty)
-                  _DetailLine(
-                    label: 'أعضاء الفريق',
-                    value: item.teamMembers.join('، '),
-                  ),
-                if (item.url != null && item.url!.isNotEmpty)
-                  _DetailLine(label: 'الرابط المرفق', value: item.url!),
-                if (item.notes != null && item.notes!.isNotEmpty)
-                  _DetailLine(label: 'ملاحظات الطالب', value: item.notes!),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (item.studentId != null && item.studentId!.isNotEmpty)
-                      OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          context.push(
-                            AppRoutes.studentDetails(item.studentId!),
-                          );
-                        },
-                        icon: const Icon(Icons.person_search_rounded, size: 18),
-                        label: const Text('ملف الطالب'),
-                      ),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        context.go(
-                          '${AppRoutes.securityReview}?submissionId=${item.id}',
-                        );
-                      },
-                      icon: const Icon(Icons.verified_user_rounded, size: 18),
-                      label: const Text('الفحص الأمني'),
-                    ),
-                  ],
-                ),
-                const Divider(height: 28),
-                if (!item.isPending) ...[
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceBlue,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'تمت مراجعة هذا التسليم مسبقاً ولا يمكن تعديله.',
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (item.grade != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'الدرجة المعتمدة: ${AppFormatters.formatNumber(item.grade!)} / ١٠٠',
-                          ),
-                        ],
-                        if (item.feedback != null &&
-                            item.feedback!.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text('الملاحظات: ${item.feedback}'),
-                        ],
-                        if (item.reviewedBy != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'المراجع: ${item.reviewedBy} (${AppFormatters.formatDateTime(item.reviewedAt)})',
-                            style: textTheme.bodySmall,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ] else ...[
-                  Text('قرار المراجعة', style: textTheme.titleMedium),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ChoiceChip(
-                        label: const Text('قبول'),
-                        selected: _action == 'approve',
-                        selectedColor: AppColors.successBg,
-                        onSelected: isSubmitting
-                            ? null
-                            : (_) => setState(() => _action = 'approve'),
-                      ),
-                      ChoiceChip(
-                        label: const Text('رفض'),
-                        selected: _action == 'reject',
-                        selectedColor: AppColors.errorBg,
-                        onSelected: isSubmitting
-                            ? null
-                            : (_) => setState(() => _action = 'reject'),
+                      Text('تفاصيل التسليم والمراجعة',
+                          style: textTheme.titleLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.projectTitle.isEmpty
+                            ? item.id
+                            : item.projectTitle,
+                        style: textTheme.bodyMedium,
                       ),
                     ],
                   ),
-                  if (_action == 'approve') ...[
-                    const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _gradeController,
-                      enabled: !isSubmitting,
-                      keyboardType: TextInputType.number,
-                      validator: AppValidators.validateScore,
-                      decoration: const InputDecoration(
-                        labelText: 'الدرجة العملية (٠ - ١٠٠) *',
-                        hintText: 'مثال: 85',
-                        prefixIcon: Icon(Icons.grade_rounded),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _feedbackController,
-                    enabled: !isSubmitting,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'ملاحظات المراجع',
-                      hintText: 'أضف ملاحظاتك حول التسليم...',
-                    ),
+                ),
+                StatusBadge(code: item.status),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceBlue,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _DetailLine(
+                    label: 'النوع',
+                    value: AppFormatters.projectTypeLabel(item.type),
                   ),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.errorBg,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _errorMessage!,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.error,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                  _DetailLine(label: 'المُسلِّم', value: item.submitterName),
+                  if (item.submitterEmail.isNotEmpty)
+                    _DetailLine(
+                      label: 'البريد الإلكتروني',
+                      value: item.submitterEmail,
                     ),
-                  ],
+                  if (item.teamMembers.isNotEmpty)
+                    _DetailLine(
+                      label: 'أعضاء الفريق',
+                      value: item.teamMembers.join('، '),
+                    ),
+                  if (item.url != null && item.url!.isNotEmpty)
+                    _DetailLine(label: 'الرابط المرفق', value: item.url!),
+                  if (item.notes != null && item.notes!.isNotEmpty)
+                    _DetailLine(label: 'ملاحظات الطالب', value: item.notes!),
                 ],
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: isSubmitting
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      child: const Text('إغلاق'),
-                    ),
-                    if (item.isPending) ...[
-                      const SizedBox(width: 12),
-                      ElevatedButton(
-                        onPressed: isSubmitting ? null : _save,
-                        child: isSubmitting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.background,
-                                ),
-                              )
-                            : const Text('حفظ المراجعة'),
-                      ),
-                    ],
-                  ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                if (item.studentId != null && item.studentId!.isNotEmpty)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      if (widget.isDialog) Navigator.of(context).pop();
+                      context.push(AppRoutes.studentDetails(item.studentId!));
+                    },
+                    icon: const Icon(Icons.person_search_rounded, size: 18),
+                    label: const Text('فتح ملف الطالب'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    if (widget.isDialog) Navigator.of(context).pop();
+                    context.go(
+                      '${AppRoutes.securityReview}?submissionId=${item.id}',
+                    );
+                  },
+                  icon: const Icon(Icons.verified_user_rounded, size: 18),
+                  label: const Text('الفحص الأمني للتسليم'),
                 ),
               ],
             ),
-          ),
+            const Divider(height: 28),
+            if (!item.isPending) ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceMint,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'تمت مراجعة هذا التسليم مسبقاً ولا يمكن تعديله.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (item.grade != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'الدرجة المعتمدة: ${AppFormatters.formatNumber(item.grade!)} / ١٠٠',
+                      ),
+                    ],
+                    if (item.feedback != null &&
+                        item.feedback!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text('الملاحظات: ${item.feedback}'),
+                    ],
+                    if (item.reviewedBy != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'المراجع: ${item.reviewedBy} (${AppFormatters.formatDateTime(item.reviewedAt)})',
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ] else ...[
+              Text('قرار المراجعة', style: textTheme.titleMedium),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                children: [
+                  ChoiceChip(
+                    label: const Text('قبول'),
+                    selected: _action == 'approve',
+                    selectedColor: AppColors.successBg,
+                    onSelected: isSubmitting
+                        ? null
+                        : (_) => setState(() => _action = 'approve'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('رفض'),
+                    selected: _action == 'reject',
+                    selectedColor: AppColors.errorBg,
+                    onSelected: isSubmitting
+                        ? null
+                        : (_) => setState(() => _action = 'reject'),
+                  ),
+                ],
+              ),
+              if (_action == 'approve') ...[
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _gradeController,
+                  enabled: !isSubmitting,
+                  keyboardType: TextInputType.number,
+                  validator: AppValidators.validateScore,
+                  decoration: const InputDecoration(
+                    labelText: 'الدرجة العملية (٠ - ١٠٠) *',
+                    hintText: 'مثال: 85',
+                    prefixIcon: Icon(Icons.grade_rounded),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _feedbackController,
+                enabled: !isSubmitting,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'ملاحظات المراجع',
+                  hintText: 'أضف ملاحظاتك حول التسليم...',
+                ),
+              ),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.errorBg,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _errorMessage!,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (widget.isDialog)
+                  TextButton(
+                    onPressed: isSubmitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('إغلاق'),
+                  ),
+                if (item.isPending) ...[
+                  if (widget.isDialog) const SizedBox(width: 12),
+                  ElevatedButton(
+                    onPressed: isSubmitting ? null : _save,
+                    child: isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.background,
+                            ),
+                          )
+                        : const Text('حفظ المراجعة'),
+                  ),
+                ],
+              ],
+            ),
+          ],
         ),
       ),
     );

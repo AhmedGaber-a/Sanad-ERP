@@ -65,6 +65,27 @@ final submissionsListProvider =
   );
 });
 
+/// Combined solo + team submissions directory used by Security Review pickers
+/// so staff pick submissions by project and student name instead of typing IDs.
+final submissionsDirectoryProvider =
+    FutureProvider.autoDispose<List<SubmissionItem>>((ref) async {
+  final useCase = ref.watch(getSubmissionsUseCaseProvider);
+  final results = await Future.wait([
+    useCase(type: 'solo', status: 'PENDING'),
+    useCase(type: 'team', status: 'PENDING'),
+    useCase(type: 'solo', status: 'APPROVED'),
+    useCase(type: 'team', status: 'APPROVED'),
+  ]);
+  final combined = <SubmissionItem>[];
+  for (final res in results) {
+    res.when(
+      success: combined.addAll,
+      failure: (_) {},
+    );
+  }
+  return combined;
+});
+
 final submissionReviewSubmittingProvider = StateProvider<bool>((ref) => false);
 
 final submissionReviewControllerProvider =

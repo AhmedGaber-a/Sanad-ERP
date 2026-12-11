@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../config/app_constants.dart';
 import '../router/routes.dart';
 import '../theme/app_colors.dart';
+import '../utils/formatters.dart';
 
 class _NavItem {
   const _NavItem({
@@ -17,70 +20,100 @@ class _NavItem {
   final IconData icon;
 }
 
-const List<_NavItem> _erpNavItems = [
-  _NavItem(
-    label: 'لوحة التحكم',
-    route: AppRoutes.dashboard,
-    icon: Icons.dashboard_rounded,
+class _NavGroup {
+  const _NavGroup({
+    required this.title,
+    required this.items,
+  });
+
+  final String title;
+  final List<_NavItem> items;
+}
+
+const List<_NavGroup> _erpNavGroups = [
+  _NavGroup(
+    title: 'المتابعة والمراجعة',
+    items: [
+      _NavItem(
+        label: 'لوحة التحكم',
+        route: AppRoutes.dashboard,
+        icon: Icons.dashboard_rounded,
+      ),
+      _NavItem(
+        label: 'التسليمات',
+        route: AppRoutes.submissions,
+        icon: Icons.assignment_turned_in_rounded,
+      ),
+      _NavItem(
+        label: 'الطلاب',
+        route: AppRoutes.students,
+        icon: Icons.groups_rounded,
+      ),
+    ],
   ),
-  _NavItem(
-    label: 'التسليمات',
-    route: AppRoutes.submissions,
-    icon: Icons.assignment_turned_in_rounded,
+  _NavGroup(
+    title: 'المشاريع والشركات',
+    items: [
+      _NavItem(
+        label: 'المشاريع العملية',
+        route: AppRoutes.projects,
+        icon: Icons.work_outline_rounded,
+      ),
+      _NavItem(
+        label: 'الشركات والتقييم المهني',
+        route: AppRoutes.companies,
+        icon: Icons.business_rounded,
+      ),
+    ],
   ),
-  _NavItem(
-    label: 'الطلاب',
-    route: AppRoutes.students,
-    icon: Icons.groups_rounded,
+  _NavGroup(
+    title: 'المجتمع والدعم',
+    items: [
+      _NavItem(
+        label: 'إشراف المجتمع',
+        route: AppRoutes.community,
+        icon: Icons.forum_rounded,
+      ),
+      _NavItem(
+        label: 'تبادل المهارات',
+        route: AppRoutes.peers,
+        icon: Icons.handshake_rounded,
+      ),
+      _NavItem(
+        label: 'التذاكر',
+        route: AppRoutes.tickets,
+        icon: Icons.support_agent_rounded,
+      ),
+    ],
   ),
-  _NavItem(
-    label: 'المشاريع العملية',
-    route: AppRoutes.projects,
-    icon: Icons.work_outline_rounded,
-  ),
-  _NavItem(
-    label: 'الشركات الشريكة',
-    route: AppRoutes.companies,
-    icon: Icons.business_rounded,
-  ),
-  _NavItem(
-    label: 'إشراف المجتمع',
-    route: AppRoutes.community,
-    icon: Icons.forum_rounded,
-  ),
-  _NavItem(
-    label: 'تبادل المهارات',
-    route: AppRoutes.peers,
-    icon: Icons.handshake_rounded,
-  ),
-  _NavItem(
-    label: 'التذاكر',
-    route: AppRoutes.tickets,
-    icon: Icons.support_agent_rounded,
-  ),
-  _NavItem(
-    label: 'الفحص الأمني',
-    route: AppRoutes.securityReview,
-    icon: Icons.verified_user_rounded,
-  ),
-  _NavItem(
-    label: 'الصلاحيات',
-    route: AppRoutes.permissions,
-    icon: Icons.admin_panel_settings_rounded,
-  ),
-  _NavItem(
-    label: 'سجل التدقيق',
-    route: AppRoutes.audit,
-    icon: Icons.history_rounded,
-  ),
-  _NavItem(
-    label: 'الإعدادات',
-    route: AppRoutes.settings,
-    icon: Icons.settings_rounded,
+  _NavGroup(
+    title: 'الأمان والإدارة',
+    items: [
+      _NavItem(
+        label: 'الفحص الأمني',
+        route: AppRoutes.securityReview,
+        icon: Icons.verified_user_rounded,
+      ),
+      _NavItem(
+        label: 'الصلاحيات',
+        route: AppRoutes.permissions,
+        icon: Icons.admin_panel_settings_rounded,
+      ),
+      _NavItem(
+        label: 'سجل التدقيق',
+        route: AppRoutes.audit,
+        icon: Icons.history_rounded,
+      ),
+      _NavItem(
+        label: 'الإعدادات',
+        route: AppRoutes.settings,
+        icon: Icons.settings_rounded,
+      ),
+    ],
   ),
 ];
 
-/// Responsive white RTL application scaffold with persistent desktop sidebar
+/// Responsive white RTL application scaffold with grouped desktop sidebar
 /// and phone drawer navigation.
 class AppScaffold extends StatelessWidget {
   const AppScaffold({
@@ -110,7 +143,7 @@ class AppScaffold extends StatelessWidget {
         body: Row(
           children: [
             Container(
-              width: 264,
+              width: 272,
               decoration: BoxDecoration(
                 color: AppColors.background,
                 border: Border(
@@ -161,7 +194,7 @@ class AppScaffold extends StatelessWidget {
   }
 }
 
-class _SidebarContent extends StatelessWidget {
+class _SidebarContent extends ConsumerWidget {
   const _SidebarContent({
     required this.currentRoute,
     this.closeDrawerOnTap = false,
@@ -171,15 +204,16 @@ class _SidebarContent extends StatelessWidget {
   final bool closeDrawerOnTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final session = ref.watch(authControllerProvider).session;
 
     return SafeArea(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
             decoration: BoxDecoration(
               color: AppColors.background,
               border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -225,66 +259,138 @@ class _SidebarContent extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ListView.separated(
+            child: ListView(
               padding: const EdgeInsets.all(12),
-              itemCount: _erpNavItems.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 4),
-              itemBuilder: (context, index) {
-                final item = _erpNavItems[index];
-                final selected = currentRoute == item.route ||
-                    (item.route != AppRoutes.dashboard &&
-                        currentRoute.startsWith('${item.route}/'));
-
-                return Material(
-                  color: selected ? AppColors.surfaceBlue : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () {
-                      if (closeDrawerOnTap) {
-                        Navigator.of(context).pop();
-                      }
-                      if (currentRoute != item.route) {
-                        context.go(item.route);
-                      }
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            item.icon,
-                            size: 20,
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              item.label,
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: selected
-                                    ? AppColors.primary
-                                    : AppColors.textPrimary,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
+              children: [
+                for (var g = 0; g < _erpNavGroups.length; g++) ...[
+                  if (g > 0) const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                    child: Text(
+                      _erpNavGroups[g].title,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                );
-              },
+                  for (final item in _erpNavGroups[g].items) ...[
+                    _SidebarNavTile(
+                      item: item,
+                      selected: currentRoute == item.route ||
+                          (item.route != AppRoutes.dashboard &&
+                              currentRoute.startsWith('${item.route}/')),
+                      closeDrawerOnTap: closeDrawerOnTap,
+                    ),
+                    const SizedBox(height: 3),
+                  ],
+                ],
+              ],
             ),
           ),
+          if (session != null)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceBlue,
+                border: Border(top: BorderSide(color: AppColors.border)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: const BoxDecoration(
+                      color: AppColors.infoBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.badge_rounded,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppFormatters.staffRoleLabel(session.role),
+                          style: textTheme.labelLarge?.copyWith(
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        if (session.email.isNotEmpty)
+                          Text(
+                            session.email,
+                            style: textTheme.labelSmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+class _SidebarNavTile extends StatelessWidget {
+  const _SidebarNavTile({
+    required this.item,
+    required this.selected,
+    required this.closeDrawerOnTap,
+  });
+
+  final _NavItem item;
+  final bool selected;
+  final bool closeDrawerOnTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Material(
+      color: selected ? AppColors.surfaceBlue : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () {
+          if (closeDrawerOnTap) {
+            Navigator.of(context).pop();
+          }
+          if (!selected) {
+            context.go(item.route);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: Row(
+            children: [
+              Icon(
+                item.icon,
+                size: 20,
+                color: selected ? AppColors.primary : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  item.label,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: selected ? AppColors.primary : AppColors.textPrimary,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

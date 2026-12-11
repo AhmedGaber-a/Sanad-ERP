@@ -11,6 +11,8 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../students/domain/entities/student.dart';
+import '../../../students/presentation/providers/students_providers.dart';
 import '../../domain/entities/company_models.dart';
 import '../providers/companies_providers.dart';
 
@@ -274,29 +276,64 @@ class _CasesTab extends ConsumerWidget {
                         ),
                         if (next != null) ...[
                           const SizedBox(height: 12),
-                          ElevatedButton.icon(
-                            onPressed: isBusy
-                                ? null
-                                : () async {
-                                    final (_, msg) = await ref
-                                        .read(companiesActionsProvider)
-                                        .transitionCase(
-                                          caseId: item.id,
-                                          toState: next,
-                                        );
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text(msg)),
-                                      );
-                                    }
-                                  },
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            children: [
+                              ElevatedButton.icon(
+                                onPressed: isBusy
+                                    ? null
+                                    : () async {
+                                        final (_, msg) = await ref
+                                            .read(companiesActionsProvider)
+                                            .transitionCase(
+                                              caseId: item.id,
+                                              toState: next,
+                                            );
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(content: Text(msg)),
+                                          );
+                                        }
+                                      },
+                                icon: const Icon(
+                                  Icons.arrow_circle_left_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  'انتقال إلى: ${AppFormatters.statusLabel(next)}',
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) => _CreateEvaluationDialog(
+                                    initialCaseId: item.id,
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.assessment_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('تقييم مهني'),
+                              ),
+                            ],
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (_) => _CreateEvaluationDialog(
+                                initialCaseId: item.id,
+                              ),
+                            ),
                             icon: const Icon(
-                              Icons.arrow_circle_left_rounded,
+                              Icons.assessment_rounded,
                               size: 18,
                             ),
-                            label: Text(
-                              'انتقال إلى: ${AppFormatters.statusLabel(next)}',
-                            ),
+                            label: const Text('إضافة / عرض تقييم مهني'),
                           ),
                         ],
                       ],
@@ -333,6 +370,14 @@ class _ProfessionalEvaluationsTabState
   @override
   Widget build(BuildContext context) {
     final evalsAsync = ref.watch(professionalEvaluationsProvider);
+    final cases = ref.watch(companyCasesListProvider).valueOrNull ?? const [];
+    final students =
+        ref.watch(studentsDirectoryProvider).valueOrNull ?? const [];
+    final casesById = <String, String>{for (final c in cases) c.id: c.title};
+    final studentsById = <String, StudentSummary>{
+      for (final s in students) s.id: s,
+    };
+    final selectedCaseId = ref.watch(selectedEvalCaseIdProvider);
     final textTheme = Theme.of(context).textTheme;
 
     return Column(
@@ -360,26 +405,58 @@ class _ProfessionalEvaluationsTabState
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: _caseFilterController,
-                      decoration: const InputDecoration(
-                        hintText: 'تصفية بمعرّف الحالة (اختياري)...',
-                        prefixIcon: Icon(Icons.filter_alt_rounded),
-                      ),
-                      onSubmitted: (v) {
+                    child: cases.isNotEmpty
+                        ? DropdownButtonFormField<String>(
+                            initialValue: selectedCaseId.isEmpty
+                                ? ''
+                                : (casesById.containsKey(selectedCaseId)
+                                    ? selectedCaseId
+                                    : ''),
+                            decoration: const InputDecoration(
+                              labelText: 'تصفية حسب الحالة',
+                              prefixIcon: Icon(Icons.filter_alt_rounded),
+                            ),
+                            items: [
+                              const DropdownMenuItem<String>(
+                                value: '',
+                                child: Text('كل الحالات'),
+                              ),
+                              ...cases.map(
+                                (c) => DropdownMenuItem<String>(
+                                  value: c.id,
+                                  child: Text(c.title),
+                                ),
+                              ),
+                            ],
+                            onChanged: (v) {
+                              ref
+                                  .read(selectedEvalCaseIdProvider.notifier)
+                                  .state = v ?? '';
+                            },
+                          )
+                        : TextField(
+                            controller: _caseFilterController,
+                            decoration: const InputDecoration(
+                              hintText: 'تصفية بمعرّف الحالة (اختياري)...',
+                              prefixIcon: Icon(Icons.filter_alt_rounded),
+                            ),
+                            onSubmitted: (v) {
+                              ref
+                                  .read(selectedEvalCaseIdProvider.notifier)
+                                  .state = v.trim();
+                            },
+                          ),
+                  ),
+                  if (cases.isEmpty) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () {
                         ref.read(selectedEvalCaseIdProvider.notifier).state =
-                            v.trim();
+                            _caseFilterController.text.trim();
                       },
+                      child: const Text('تطبيق'),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: () {
-                      ref.read(selectedEvalCaseIdProvider.notifier).state =
-                          _caseFilterController.text.trim();
-                    },
-                    child: const Text('تطبيق'),
-                  ),
+                  ],
                   const SizedBox(width: 8),
                   ElevatedButton.icon(
                     onPressed: () => showDialog<void>(
@@ -417,6 +494,11 @@ class _ProfessionalEvaluationsTabState
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
                 itemBuilder: (context, index) {
                   final ev = items[index];
+                  final student = studentsById[ev.studentId];
+                  final caseTitle = casesById[ev.caseId] ?? ev.caseId;
+                  final studentDisplay = student != null
+                      ? '${student.fullName} (${student.email})'
+                      : ev.studentId;
                   return Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -431,7 +513,7 @@ class _ProfessionalEvaluationsTabState
                           children: [
                             Expanded(
                               child: Text(
-                                'الطالب: ${ev.studentId} • الحالة: ${ev.caseId}',
+                                'الحالة: $caseTitle',
                                 style: textTheme.titleSmall,
                               ),
                             ),
@@ -439,6 +521,11 @@ class _ProfessionalEvaluationsTabState
                               code: ev.published ? 'PUBLISHED' : 'DRAFT',
                             ),
                           ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'الطالب: $studentDisplay',
+                          style: textTheme.bodySmall,
                         ),
                         const SizedBox(height: 10),
                         // Written notes appear BEFORE the percentage score per §6.6
@@ -675,7 +762,9 @@ class _CreateCaseDialogState extends ConsumerState<_CreateCaseDialog> {
 }
 
 class _CreateEvaluationDialog extends ConsumerStatefulWidget {
-  const _CreateEvaluationDialog();
+  const _CreateEvaluationDialog({this.initialCaseId});
+
+  final String? initialCaseId;
 
   @override
   ConsumerState<_CreateEvaluationDialog> createState() =>
@@ -690,8 +779,19 @@ class _CreateEvaluationDialogState
   final _scoreController = TextEditingController();
   final _notesController = TextEditingController();
   String? _selectedCaseId;
+  String? _selectedStudentId;
+  bool _useManualStudentId = false;
   bool _published = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCaseId = widget.initialCaseId;
+    if (widget.initialCaseId != null) {
+      _caseIdController.text = widget.initialCaseId!;
+    }
+  }
 
   @override
   void dispose() {
@@ -705,10 +805,13 @@ class _CreateEvaluationDialogState
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final caseId = _selectedCaseId ?? _caseIdController.text;
+    final studentId = (!_useManualStudentId && _selectedStudentId != null)
+        ? _selectedStudentId!
+        : _studentIdController.text;
     final score = int.parse(_scoreController.text.trim());
     final (ok, msg) = await ref.read(companiesActionsProvider).createEvaluation(
           caseId: caseId,
-          studentId: _studentIdController.text,
+          studentId: studentId,
           scorePercent: score,
           notes: _notesController.text,
           published: _published,
@@ -726,6 +829,8 @@ class _CreateEvaluationDialogState
   Widget build(BuildContext context) {
     final isBusy = ref.watch(companiesActionBusyProvider);
     final cases = ref.watch(companyCasesListProvider).valueOrNull ?? const [];
+    final students =
+        ref.watch(studentsDirectoryProvider).valueOrNull ?? const [];
 
     return AlertDialog(
       title: const Text('إضافة تقييم مهني'),
@@ -737,7 +842,10 @@ class _CreateEvaluationDialogState
             children: [
               if (cases.isNotEmpty)
                 DropdownButtonFormField<String>(
-                  initialValue: _selectedCaseId,
+                  initialValue: (_selectedCaseId != null &&
+                          cases.any((c) => c.id == _selectedCaseId))
+                      ? _selectedCaseId
+                      : null,
                   decoration: const InputDecoration(labelText: 'الحالة *'),
                   items: cases
                       .map(
@@ -762,13 +870,53 @@ class _CreateEvaluationDialogState
                   decoration: const InputDecoration(labelText: 'معرّف الحالة *'),
                 ),
               const SizedBox(height: 10),
-              TextFormField(
-                controller: _studentIdController,
-                enabled: !isBusy,
-                validator: (v) =>
-                    AppValidators.validateRequired(v, label: 'معرّف الطالب'),
-                decoration: const InputDecoration(labelText: 'معرّف الطالب *'),
-              ),
+              if (students.isNotEmpty && !_useManualStudentId)
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedStudentId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'الطالب *'),
+                  items: students
+                      .map(
+                        (s) => DropdownMenuItem<String>(
+                          value: s.id,
+                          child: Text(
+                            '${s.fullName} — ${s.email}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  validator: (v) =>
+                      (v == null || v.isEmpty) ? 'يرجى اختيار الطالب' : null,
+                  onChanged: isBusy
+                      ? null
+                      : (v) => setState(() => _selectedStudentId = v),
+                )
+              else
+                TextFormField(
+                  controller: _studentIdController,
+                  enabled: !isBusy,
+                  validator: (v) =>
+                      AppValidators.validateRequired(v, label: 'معرّف الطالب'),
+                  decoration:
+                      const InputDecoration(labelText: 'معرّف الطالب *'),
+                ),
+              if (students.isNotEmpty)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: isBusy
+                        ? null
+                        : () => setState(
+                              () => _useManualStudentId = !_useManualStudentId,
+                            ),
+                    child: Text(
+                      _useManualStudentId
+                          ? 'الاختيار من قائمة الطلاب'
+                          : 'إدخال المعرّف يدوياً',
+                    ),
+                  ),
+                ),
               const SizedBox(height: 10),
               TextFormField(
                 controller: _notesController,
