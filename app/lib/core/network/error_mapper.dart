@@ -30,7 +30,6 @@ abstract final class ErrorMapper {
         }
         return _mapBadResponse(
           error.response!,
-          path: error.requestOptions.path,
           isLogin: isLogin,
         );
       case DioExceptionType.badResponse:
@@ -40,7 +39,6 @@ abstract final class ErrorMapper {
         }
         return _mapBadResponse(
           response,
-          path: error.requestOptions.path,
           isLogin: isLogin,
         );
     }
@@ -48,17 +46,15 @@ abstract final class ErrorMapper {
 
   static AppException _mapBadResponse(
     Response<dynamic> response, {
-    required String path,
     required bool isLogin,
   }) {
     final statusCode = response.statusCode ?? 500;
     final parsedJson = tryExtractJsonMap(response.data);
     final isJsonPayload = parsedJson != null || response.data is List;
 
-    // Part B / undeployed routes: 404/501 or any non-JSON error page -> "الميزة قيد التطوير"
-    if (statusCode == 501 ||
-        (!isJsonPayload && statusCode >= 400) ||
-        (statusCode == 404 && _isFeatureEndpoint(path))) {
+    // Undeployed Next.js routes return HTML 404 or 501 -> "الميزة قيد التطوير"
+    // Deployed routes returning JSON 404 (e.g. "Case not found") fall through to NotFoundException.
+    if (statusCode == 501 || (!isJsonPayload && statusCode >= 400)) {
       return FeatureNotAvailableException(
         AppConstants.inDevelopmentMessage,
         statusCode,
@@ -81,7 +77,7 @@ abstract final class ErrorMapper {
       case 403:
         return const ForbiddenException('ليس لديك صلاحية تنفيذ هذا الإجراء');
       case 404:
-        return const NotFoundException('العنصر المطلوب غير موجود');
+        return const NotFoundException('العنصر المطلوب غير موجود، تأكد من صحة البيانات');
       case 409:
         return const ConflictException(
           'لا يمكن تنفيذ الإجراء: تم التنفيذ مسبقاً أو التسلسل غير صالح',
@@ -132,17 +128,6 @@ abstract final class ErrorMapper {
       }
     }
     return null;
-  }
-
-  static bool _isFeatureEndpoint(String path) {
-    if (path.startsWith('/api/erp/v2/')) {
-      return true;
-    }
-    // GET /api/erp/students list route is pending Part B, whereas /students/:id exists.
-    if (path == AppConstants.studentsPath) {
-      return true;
-    }
-    return false;
   }
 
   static Failure toFailure(Object error) {

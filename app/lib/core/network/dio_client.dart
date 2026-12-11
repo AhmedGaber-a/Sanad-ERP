@@ -98,4 +98,17 @@ class DioClient {
       throw ErrorMapper.mapDioException(e);
     }
   }
+
+  /// Extracts `{ "item": { ... } }` returned by v2 mutations, or returns the
+  /// map itself when the endpoint returns a bare object.
+  Map<String, dynamic> unwrapItem(Map<String, dynamic> envelope) {
+    final item = envelope['item'];
+    if (item is Map<String, dynamic>) {
+      return item;
+    }
+    if (item is Map) {
+      return Map<String, dynamic>.from(item);
+    }
+    return envelope;
+  }
 }

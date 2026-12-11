@@ -89,28 +89,37 @@ void main() {
       );
     });
 
-    test('maps 404, 501, and non-JSON HTML on v2/students to in-development', () {
+    test('maps HTML 404 and 501 to in-development, and JSON 404 to NotFound',
+        () {
       final v2Html404 = buildBadResponse(
         statusCode: 404,
         path: '/api/erp/v2/projects',
         data: '<!DOCTYPE html><html>404</html>',
       );
-      final students404 = buildBadResponse(
+      final studentsHtml404 = buildBadResponse(
         statusCode: 404,
         path: '/api/erp/students',
-        data: {'error': 'Not found'},
+        data: '<html>Not Found</html>',
       );
       final v2NotImplemented = buildBadResponse(
         statusCode: 501,
         path: '/api/erp/v2/audit',
         data: {'error': 'Not implemented'},
       );
+      final v2Entity404 = buildBadResponse(
+        statusCode: 404,
+        path: '/api/erp/v2/cases',
+        data: {'error': 'Partner company not found'},
+      );
 
-      for (final err in [v2Html404, students404, v2NotImplemented]) {
+      for (final err in [v2Html404, studentsHtml404, v2NotImplemented]) {
         final mapped = ErrorMapper.mapDioException(err);
         expect(mapped, isA<FeatureNotAvailableException>());
         expect(mapped.message, 'الميزة قيد التطوير');
       }
+
+      final notFoundMapped = ErrorMapper.mapDioException(v2Entity404);
+      expect(notFoundMapped, isA<NotFoundException>());
     });
 
     test('maps JSON 404 on student details to NotFoundException', () {
