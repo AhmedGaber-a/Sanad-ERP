@@ -19,3 +19,19 @@ class CommunityPost {
   final String? moderationNote;
   final DateTime? createdAt;
 }
+
+class ModerationDecisionRecord {
+  const ModerationDecisionRecord({
+    required this.id,
+    required this.communityItemId,
+    required this.decision,
+    required this.byStaff,
+    this.createdAt,
+  });
+
+  final String id;
+  final String communityItemId;
+  final String decision;
+  final String byStaff;
+  final DateTime? createdAt;
+}

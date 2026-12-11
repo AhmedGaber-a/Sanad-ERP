@@ -174,7 +174,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                           ],
                           const SizedBox(height: 6),
                           Text(
-                            'التاريخ: ${AppFormatters.formatDateTime(r.createdAt)}',
+                            '${(r.reviewedBy != null && r.reviewedBy!.isNotEmpty) ? "بواسطة: ${r.reviewedBy} • " : ""}التاريخ: ${AppFormatters.formatDateTime(r.createdAt)}',
                             style: textTheme.bodySmall,
                           ),
                         ],

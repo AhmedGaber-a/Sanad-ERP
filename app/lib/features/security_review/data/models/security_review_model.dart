@@ -11,7 +11,9 @@ class SecurityReviewModel {
         submissionId: (json['submissionId'] as String? ?? '').trim(),
         result: (json['result'] as String? ?? 'PASSED').trim(),
         notes: json['notes'] as String?,
-        reviewedBy: json['reviewedBy'] as String?,
+        reviewedBy:
+            (json['byStaff'] as String? ?? json['reviewedBy'] as String?)
+                ?.trim(),
         createdAt: rawCreated is String ? DateTime.tryParse(rawCreated) : null,
       ),
     );

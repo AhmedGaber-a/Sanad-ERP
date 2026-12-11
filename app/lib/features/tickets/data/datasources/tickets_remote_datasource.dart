@@ -36,6 +36,6 @@ class TicketsRemoteDatasourceImpl implements TicketsRemoteDatasource {
       AppConstants.ticketByIdV2Path(id),
       data: <String, dynamic>{'status': status},
     );
-    return TicketModel.fromJson(json).entity;
+    return TicketModel.fromJson(_client.unwrapItem(json)).entity;
   }
 }

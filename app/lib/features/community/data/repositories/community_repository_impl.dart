@@ -40,6 +40,16 @@ class CommunityRepositoryImpl implements CommunityRepository {
   }
 
   @override
+  Future<Result<List<ModerationDecisionRecord>>>
+      getModerationDecisions() async {
+    try {
+      return Success(await _remoteDatasource.fetchModerationDecisions());
+    } catch (error) {
+      return Err(ErrorMapper.toFailure(error));
+    }
+  }
+
+  @override
   Future<Result<void>> submitAiDecisionFeedback({
     required String communityItemId,
     required String decision,

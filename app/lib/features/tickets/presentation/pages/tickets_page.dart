@@ -82,10 +82,16 @@ class TicketsPage extends ConsumerWidget {
                     Wrap(
                       spacing: 12,
                       children: [
+                        if (ticket.studentId != null &&
+                            ticket.studentId!.isNotEmpty)
+                          Text(
+                            'الطالب: ${ticket.studentId}',
+                            style: textTheme.bodySmall,
+                          ),
                         if (ticket.studentEmail != null &&
                             ticket.studentEmail!.isNotEmpty)
                           Text(
-                            'الطالب: ${ticket.studentEmail}',
+                            'البريد: ${ticket.studentEmail}',
                             style: textTheme.bodySmall,
                           ),
                         Text(

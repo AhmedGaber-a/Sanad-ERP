@@ -157,6 +157,10 @@ class _CasesTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final casesAsync = ref.watch(companyCasesListProvider);
+    final companies = ref.watch(companiesListProvider).valueOrNull ?? const [];
+    final companyNamesById = <String, String>{
+      for (final c in companies) c.id: c.name,
+    };
     final isBusy = ref.watch(companiesActionBusyProvider);
     final textTheme = Theme.of(context).textTheme;
 
@@ -232,7 +236,7 @@ class _CasesTab extends ConsumerWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'النوع: ${AppFormatters.projectTypeLabel(item.type)} • الشركة: ${item.companyName ?? item.companyId}',
+                          'النوع: ${AppFormatters.projectTypeLabel(item.type)} • الشركة: ${item.companyName ?? companyNamesById[item.companyId] ?? item.companyId}',
                           style: textTheme.bodySmall,
                         ),
                         const SizedBox(height: 12),
@@ -557,6 +561,7 @@ class _CreateCaseDialogState extends ConsumerState<_CreateCaseDialog> {
   final _formKey = GlobalKey<FormState>();
   final _companyIdController = TextEditingController();
   final _titleController = TextEditingController();
+  String? _selectedCompanyId;
   String _type = 'SOLO';
   String? _error;
 
@@ -569,8 +574,9 @@ class _CreateCaseDialogState extends ConsumerState<_CreateCaseDialog> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final companyId = _selectedCompanyId ?? _companyIdController.text;
     final (ok, msg) = await ref.read(companiesActionsProvider).createCase(
-          companyId: _companyIdController.text,
+          companyId: companyId,
           title: _titleController.text,
           type: _type,
         );
@@ -586,6 +592,8 @@ class _CreateCaseDialogState extends ConsumerState<_CreateCaseDialog> {
   @override
   Widget build(BuildContext context) {
     final isBusy = ref.watch(companiesActionBusyProvider);
+    final companies = ref.watch(companiesListProvider).valueOrNull ?? const [];
+
     return AlertDialog(
       title: const Text('إنشاء حالة شركة'),
       content: Form(
@@ -594,13 +602,33 @@ class _CreateCaseDialogState extends ConsumerState<_CreateCaseDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextFormField(
-              controller: _companyIdController,
-              enabled: !isBusy,
-              validator: (v) =>
-                  AppValidators.validateRequired(v, label: 'معرّف الشركة'),
-              decoration: const InputDecoration(labelText: 'معرّف الشركة *'),
-            ),
+            if (companies.isNotEmpty)
+              DropdownButtonFormField<String>(
+                initialValue: _selectedCompanyId,
+                decoration: const InputDecoration(labelText: 'الشركة الشريكة *'),
+                items: companies
+                    .map(
+                      (c) => DropdownMenuItem<String>(
+                        value: c.id,
+                        child: Text(c.name),
+                      ),
+                    )
+                    .toList(),
+                validator: (v) =>
+                    (v == null || v.isEmpty) ? 'يرجى اختيار الشركة' : null,
+                onChanged: isBusy
+                    ? null
+                    : (v) => setState(() => _selectedCompanyId = v),
+              )
+            else
+              TextFormField(
+                controller: _companyIdController,
+                enabled: !isBusy,
+                validator: (v) =>
+                    AppValidators.validateRequired(v, label: 'معرّف الشركة'),
+                decoration:
+                    const InputDecoration(labelText: 'معرّف الشركة *'),
+              ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _titleController,
@@ -661,6 +689,7 @@ class _CreateEvaluationDialogState
   final _studentIdController = TextEditingController();
   final _scoreController = TextEditingController();
   final _notesController = TextEditingController();
+  String? _selectedCaseId;
   bool _published = false;
   String? _error;
 
@@ -675,9 +704,10 @@ class _CreateEvaluationDialogState
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final caseId = _selectedCaseId ?? _caseIdController.text;
     final score = int.parse(_scoreController.text.trim());
     final (ok, msg) = await ref.read(companiesActionsProvider).createEvaluation(
-          caseId: _caseIdController.text,
+          caseId: caseId,
           studentId: _studentIdController.text,
           scorePercent: score,
           notes: _notesController.text,
@@ -695,6 +725,8 @@ class _CreateEvaluationDialogState
   @override
   Widget build(BuildContext context) {
     final isBusy = ref.watch(companiesActionBusyProvider);
+    final cases = ref.watch(companyCasesListProvider).valueOrNull ?? const [];
+
     return AlertDialog(
       title: const Text('إضافة تقييم مهني'),
       content: SingleChildScrollView(
@@ -703,13 +735,32 @@ class _CreateEvaluationDialogState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextFormField(
-                controller: _caseIdController,
-                enabled: !isBusy,
-                validator: (v) =>
-                    AppValidators.validateRequired(v, label: 'معرّف الحالة'),
-                decoration: const InputDecoration(labelText: 'معرّف الحالة *'),
-              ),
+              if (cases.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedCaseId,
+                  decoration: const InputDecoration(labelText: 'الحالة *'),
+                  items: cases
+                      .map(
+                        (c) => DropdownMenuItem<String>(
+                          value: c.id,
+                          child: Text(c.title),
+                        ),
+                      )
+                      .toList(),
+                  validator: (v) =>
+                      (v == null || v.isEmpty) ? 'يرجى اختيار الحالة' : null,
+                  onChanged: isBusy
+                      ? null
+                      : (v) => setState(() => _selectedCaseId = v),
+                )
+              else
+                TextFormField(
+                  controller: _caseIdController,
+                  enabled: !isBusy,
+                  validator: (v) =>
+                      AppValidators.validateRequired(v, label: 'معرّف الحالة'),
+                  decoration: const InputDecoration(labelText: 'معرّف الحالة *'),
+                ),
               const SizedBox(height: 10),
               TextFormField(
                 controller: _studentIdController,

@@ -26,3 +26,22 @@ class CommunityPostModel {
 
   final CommunityPost entity;
 }
+
+class ModerationDecisionModel {
+  const ModerationDecisionModel(this.entity);
+
+  factory ModerationDecisionModel.fromJson(Map<String, dynamic> json) {
+    final rawCreated = json['createdAt'];
+    return ModerationDecisionModel(
+      ModerationDecisionRecord(
+        id: (json['id'] as String? ?? '').trim(),
+        communityItemId: (json['communityItemId'] as String? ?? '').trim(),
+        decision: (json['decision'] as String? ?? '').trim(),
+        byStaff: (json['byStaff'] as String? ?? '').trim(),
+        createdAt: rawCreated is String ? DateTime.tryParse(rawCreated) : null,
+      ),
+    );
+  }
+
+  final ModerationDecisionRecord entity;
+}

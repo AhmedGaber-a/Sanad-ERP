@@ -34,6 +34,15 @@ class ModerateCommunityPostUseCase {
   }
 }
 
+class GetModerationDecisionsUseCase {
+  const GetModerationDecisionsUseCase(this._repository);
+
+  final CommunityRepository _repository;
+
+  Future<Result<List<ModerationDecisionRecord>>> call() =>
+      _repository.getModerationDecisions();
+}
+
 class SubmitModerationFeedbackUseCase {
   const SubmitModerationFeedbackUseCase(this._repository);
 

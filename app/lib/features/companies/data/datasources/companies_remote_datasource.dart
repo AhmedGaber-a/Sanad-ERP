@@ -65,7 +65,7 @@ class CompaniesRemoteDatasourceImpl implements CompaniesRemoteDatasource {
         'contactEmail': contactEmail,
       },
     );
-    return PartnerCompanyModel.fromJson(json).entity;
+    return PartnerCompanyModel.fromJson(_client.unwrapItem(json)).entity;
   }
 
   @override
@@ -92,7 +92,7 @@ class CompaniesRemoteDatasourceImpl implements CompaniesRemoteDatasource {
         'type': type,
       },
     );
-    return CompanyCaseModel.fromJson(json).entity;
+    return CompanyCaseModel.fromJson(_client.unwrapItem(json)).entity;
   }
 
   @override
@@ -108,7 +108,7 @@ class CompaniesRemoteDatasourceImpl implements CompaniesRemoteDatasource {
         if (note != null && note.isNotEmpty) 'note': note,
       },
     );
-    return CompanyCaseModel.fromJson(json).entity;
+    return CompanyCaseModel.fromJson(_client.unwrapItem(json)).entity;
   }
 
   @override
@@ -117,13 +117,19 @@ class CompaniesRemoteDatasourceImpl implements CompaniesRemoteDatasource {
   }) async {
     final json = await _client.getMap(
       AppConstants.professionalEvaluationsV2Path,
-      queryParameters: <String, dynamic>{'caseId': caseId},
+      queryParameters: <String, dynamic>{
+        if (caseId.isNotEmpty) 'caseId': caseId,
+      },
     );
     final rawItems = json['items'] as List<dynamic>? ?? const [];
-    return rawItems
+    final all = rawItems
         .whereType<Map<String, dynamic>>()
         .map((e) => ProfessionalEvaluationModel.fromJson(e).entity)
         .toList();
+    if (caseId.isEmpty) {
+      return all;
+    }
+    return all.where((e) => e.caseId == caseId).toList();
   }
 
   @override
@@ -144,6 +150,7 @@ class CompaniesRemoteDatasourceImpl implements CompaniesRemoteDatasource {
         'published': published,
       },
     );
-    return ProfessionalEvaluationModel.fromJson(json).entity;
+    return ProfessionalEvaluationModel.fromJson(_client.unwrapItem(json))
+        .entity;
   }
 }

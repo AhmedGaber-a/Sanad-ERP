@@ -26,6 +26,12 @@ final submitModerationFeedbackUseCaseProvider =
       SubmitModerationFeedbackUseCase(ref.watch(communityRepositoryProvider)),
 );
 
+final getModerationDecisionsUseCaseProvider =
+    Provider<GetModerationDecisionsUseCase>(
+  (ref) =>
+      GetModerationDecisionsUseCase(ref.watch(communityRepositoryProvider)),
+);
+
 final communityStatusFilterProvider = StateProvider<String>((ref) => 'PENDING');
 
 final communityPostsProvider =
@@ -36,6 +42,22 @@ final communityPostsProvider =
   return result.when(
     success: (items) => items,
     failure: (failure) => throw failure,
+  );
+});
+
+final moderationDecisionsProvider =
+    FutureProvider.autoDispose<Map<String, List<ModerationDecisionRecord>>>(
+        (ref) async {
+  final result = await ref.watch(getModerationDecisionsUseCaseProvider)();
+  return result.when(
+    success: (items) {
+      final grouped = <String, List<ModerationDecisionRecord>>{};
+      for (final item in items) {
+        grouped.putIfAbsent(item.communityItemId, () => []).add(item);
+      }
+      return grouped;
+    },
+    failure: (_) => const <String, List<ModerationDecisionRecord>>{},
   );
 });
 
@@ -88,7 +110,10 @@ class CommunityActionsController {
         decision: decision,
       );
       final outcome = result.when(
-        success: (_) => (true, 'تم تسجيل تقييم قرار الذكاء الاصطناعي'),
+        success: (_) {
+          _ref.invalidate(moderationDecisionsProvider);
+          return (true, 'تم تسجيل تقييم قرار الذكاء الاصطناعي');
+        },
         failure: (failure) => (false, failure.message),
       );
       return outcome;

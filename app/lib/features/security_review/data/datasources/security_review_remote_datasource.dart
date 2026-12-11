@@ -29,10 +29,14 @@ class SecurityReviewRemoteDatasourceImpl
       },
     );
     final rawItems = json['items'] as List<dynamic>? ?? const [];
-    return rawItems
+    final all = rawItems
         .whereType<Map<String, dynamic>>()
         .map((e) => SecurityReviewModel.fromJson(e).entity)
         .toList();
+    if (submissionId == null || submissionId.isEmpty) {
+      return all;
+    }
+    return all.where((r) => r.submissionId == submissionId).toList();
   }
 
   @override
@@ -49,6 +53,6 @@ class SecurityReviewRemoteDatasourceImpl
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       },
     );
-    return SecurityReviewModel.fromJson(json).entity;
+    return SecurityReviewModel.fromJson(_client.unwrapItem(json)).entity;
   }
 }

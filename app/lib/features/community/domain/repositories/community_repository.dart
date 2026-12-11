@@ -10,6 +10,8 @@ abstract interface class CommunityRepository {
     String? note,
   });
 
+  Future<Result<List<ModerationDecisionRecord>>> getModerationDecisions();
+
   Future<Result<void>> submitAiDecisionFeedback({
     required String communityItemId,
     required String decision,

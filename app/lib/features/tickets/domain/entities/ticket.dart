@@ -3,6 +3,7 @@ class SupportTicket {
     required this.id,
     required this.subject,
     required this.status,
+    this.studentId,
     this.description,
     this.studentEmail,
     this.createdAt,
@@ -17,6 +18,7 @@ class SupportTicket {
   final String id;
   final String subject;
   final String status;
+  final String? studentId;
   final String? description;
   final String? studentEmail;
   final DateTime? createdAt;

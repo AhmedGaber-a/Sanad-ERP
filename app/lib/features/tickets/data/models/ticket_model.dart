@@ -13,6 +13,7 @@ class TicketModel {
                 'تذكرة دعم')
             .trim(),
         status: (json['status'] as String? ?? 'OPEN').trim(),
+        studentId: (json['studentId'] as String?)?.trim(),
         description: (json['description'] as String? ??
                 json['message'] as String?)
             ?.trim(),

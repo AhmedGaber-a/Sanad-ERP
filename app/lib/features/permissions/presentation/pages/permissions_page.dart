@@ -80,6 +80,14 @@ class PermissionsPage extends ConsumerWidget {
                           ),
                       ],
                     ),
+                    if (item.grantedBy != null &&
+                        item.grantedBy!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'منحها: ${item.grantedBy} • ${AppFormatters.formatDate(item.createdAt)}',
+                        style: textTheme.bodySmall,
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     if (item.permissions.isEmpty)
                       Text(

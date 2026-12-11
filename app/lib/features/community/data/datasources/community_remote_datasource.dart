@@ -12,6 +12,8 @@ abstract interface class CommunityRemoteDatasource {
     String? note,
   });
 
+  Future<List<ModerationDecisionRecord>> fetchModerationDecisions();
+
   Future<void> submitAiFeedback({
     required String communityItemId,
     required String decision,
@@ -52,6 +54,16 @@ class CommunityRemoteDatasourceImpl implements CommunityRemoteDatasource {
     return (json['moderationStatus'] as String? ??
             (action == 'approve' ? 'APPROVED' : 'REMOVED'))
         .trim();
+  }
+
+  @override
+  Future<List<ModerationDecisionRecord>> fetchModerationDecisions() async {
+    final json = await _client.getMap(AppConstants.moderationV2Path);
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    return rawItems
+        .whereType<Map<String, dynamic>>()
+        .map((e) => ModerationDecisionModel.fromJson(e).entity)
+        .toList();
   }
 
   @override

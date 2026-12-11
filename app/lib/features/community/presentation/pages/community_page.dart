@@ -10,6 +10,7 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../domain/entities/community_post.dart';
 import '../providers/community_providers.dart';
 
@@ -20,6 +21,11 @@ class CommunityPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedStatus = ref.watch(communityStatusFilterProvider);
     final postsAsync = ref.watch(communityPostsProvider);
+    final decisionsByPost =
+        ref.watch(moderationDecisionsProvider).valueOrNull ??
+            const <String, List<ModerationDecisionRecord>>{};
+    final currentEmail =
+        ref.watch(authControllerProvider).session?.email.toLowerCase() ?? '';
     final isBusy = ref.watch(communityActionBusyProvider);
     final textTheme = Theme.of(context).textTheme;
 
@@ -28,7 +34,10 @@ class CommunityPage extends ConsumerWidget {
       currentRoute: AppRoutes.community,
       actions: [
         IconButton(
-          onPressed: () => ref.invalidate(communityPostsProvider),
+          onPressed: () {
+            ref.invalidate(communityPostsProvider);
+            ref.invalidate(moderationDecisionsProvider);
+          },
           icon: const Icon(Icons.refresh_rounded),
           tooltip: 'تحديث',
         ),
@@ -86,10 +95,15 @@ class CommunityPage extends ConsumerWidget {
                   padding: const EdgeInsets.all(20),
                   itemCount: posts.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) => _PostCard(
-                    post: posts[index],
-                    isBusy: isBusy,
-                  ),
+                  itemBuilder: (context, index) {
+                    final post = posts[index];
+                    return _PostCard(
+                      post: post,
+                      decisions: decisionsByPost[post.id] ?? const [],
+                      currentEmail: currentEmail,
+                      isBusy: isBusy,
+                    );
+                  },
                 );
               },
             ),
@@ -103,10 +117,14 @@ class CommunityPage extends ConsumerWidget {
 class _PostCard extends ConsumerWidget {
   const _PostCard({
     required this.post,
+    required this.decisions,
+    required this.currentEmail,
     required this.isBusy,
   });
 
   final CommunityPost post;
+  final List<ModerationDecisionRecord> decisions;
+  final String currentEmail;
   final bool isBusy;
 
   Future<void> _moderate(
@@ -219,53 +237,82 @@ class _PostCard extends ConsumerWidget {
               ),
             ),
           ],
+          if (decisions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: decisions
+                  .map(
+                    (d) => StatusBadge(
+                      code: d.decision,
+                      customLabel:
+                          '${AppFormatters.statusLabel(d.decision)} (${d.byStaff})',
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (post.status != 'APPROVED')
-                OutlinedButton.icon(
-                  onPressed:
-                      isBusy ? null : () => _moderate(context, ref, 'approve'),
-                  icon: const Icon(
-                    Icons.check_circle_outline_rounded,
-                    color: AppColors.success,
-                    size: 18,
+          Builder(
+            builder: (context) {
+              final alreadyRatedByMe = currentEmail.isNotEmpty &&
+                  decisions.any(
+                    (d) => d.byStaff.toLowerCase() == currentEmail,
+                  );
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (post.status != 'APPROVED')
+                    OutlinedButton.icon(
+                      onPressed: isBusy
+                          ? null
+                          : () => _moderate(context, ref, 'approve'),
+                      icon: const Icon(
+                        Icons.check_circle_outline_rounded,
+                        color: AppColors.success,
+                        size: 18,
+                      ),
+                      label: const Text('اعتماد المنشور'),
+                    ),
+                  if (post.status != 'REMOVED')
+                    OutlinedButton.icon(
+                      onPressed: isBusy
+                          ? null
+                          : () => _moderate(context, ref, 'remove'),
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: AppColors.error,
+                        size: 18,
+                      ),
+                      label: const Text('إزالة المنشور'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: (isBusy || alreadyRatedByMe)
+                        ? null
+                        : () => _rateAi(context, ref, 'CORRECT'),
+                    icon: const Icon(
+                      Icons.thumb_up_rounded,
+                      color: AppColors.success,
+                      size: 18,
+                    ),
+                    label: const Text('قرار صحيح'),
                   ),
-                  label: const Text('اعتماد المنشور'),
-                ),
-              if (post.status != 'REMOVED')
-                OutlinedButton.icon(
-                  onPressed:
-                      isBusy ? null : () => _moderate(context, ref, 'remove'),
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    color: AppColors.error,
-                    size: 18,
+                  OutlinedButton.icon(
+                    onPressed: (isBusy || alreadyRatedByMe)
+                        ? null
+                        : () => _rateAi(context, ref, 'WRONG'),
+                    icon: const Icon(
+                      Icons.thumb_down_rounded,
+                      color: AppColors.error,
+                      size: 18,
+                    ),
+                    label: const Text('قرار خاطئ'),
                   ),
-                  label: const Text('إزالة المنشور'),
-                ),
-              OutlinedButton.icon(
-                onPressed:
-                    isBusy ? null : () => _rateAi(context, ref, 'CORRECT'),
-                icon: const Icon(
-                  Icons.thumb_up_rounded,
-                  color: AppColors.success,
-                  size: 18,
-                ),
-                label: const Text('قرار صحيح'),
-              ),
-              OutlinedButton.icon(
-                onPressed: isBusy ? null : () => _rateAi(context, ref, 'WRONG'),
-                icon: const Icon(
-                  Icons.thumb_down_rounded,
-                  color: AppColors.error,
-                  size: 18,
-                ),
-                label: const Text('قرار خاطئ'),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ],
       ),
