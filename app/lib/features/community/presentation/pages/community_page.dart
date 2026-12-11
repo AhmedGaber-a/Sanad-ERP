@@ -10,6 +10,7 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../domain/entities/community_post.dart';
 import '../providers/community_providers.dart';
@@ -27,10 +28,10 @@ class CommunityPage extends ConsumerWidget {
     final currentEmail =
         ref.watch(authControllerProvider).session?.email.toLowerCase() ?? '';
     final isBusy = ref.watch(communityActionBusyProvider);
-    final textTheme = Theme.of(context).textTheme;
 
     return AppScaffold(
       title: 'إشراف المجتمع',
+      subtitle: 'مراجعة المنشورات وتقييم دقة قرارات الإشراف الآلي',
       currentRoute: AppRoutes.community,
       actions: [
         IconButton(
@@ -45,18 +46,18 @@ class CommunityPage extends ConsumerWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              border: Border(bottom: BorderSide(color: AppColors.border)),
+          PageToolbar(
+            title: 'المنشورات',
+            countLabel: postsAsync.maybeWhen(
+              data: (posts) =>
+                  'الإجمالي: ${AppFormatters.formatNumber(posts.length)}',
+              orElse: () => null,
             ),
-            child: Wrap(
+            bottom: Wrap(
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('حالة المنشور:', style: textTheme.labelLarge),
                 for (final (code, label) in const [
                   ('PENDING', 'بانتظار المراجعة'),
                   ('APPROVED', 'مقبول'),
@@ -65,7 +66,6 @@ class CommunityPage extends ConsumerWidget {
                   ChoiceChip(
                     label: Text(label),
                     selected: selectedStatus == code,
-                    selectedColor: AppColors.surfaceBlue,
                     onSelected: (_) {
                       ref.read(communityStatusFilterProvider.notifier).state =
                           code;
@@ -189,19 +189,28 @@ class _PostCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final alreadyRatedByMe = currentEmail.isNotEmpty &&
+        decisions.any((d) => d.byStaff.toLowerCase() == currentEmail);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+    return SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: const BoxDecoration(
+                  color: AppColors.surfaceBlue,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.person_rounded,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,28 +226,45 @@ class _PostCard extends ConsumerWidget {
               StatusBadge(code: post.status),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(post.content, style: textTheme.bodyMedium),
+          const SizedBox(height: 14),
+          Text(
+            post.content,
+            style: textTheme.bodyMedium?.copyWith(height: 1.6),
+          ),
           if (post.moderationNote != null &&
               post.moderationNote!.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppColors.surfaceBlue,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
               ),
-              child: Text(
-                'قرار / ملاحظة الإشراف الآلي: ${post.moderationNote}',
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textPrimary,
-                ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.smart_toy_rounded,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'قرار / ملاحظة الإشراف الآلي: ${post.moderationNote}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
           if (decisions.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -253,14 +279,13 @@ class _PostCard extends ConsumerWidget {
                   .toList(),
             ),
           ],
-          const SizedBox(height: 14),
-          Builder(
-            builder: (context) {
-              final alreadyRatedByMe = currentEmail.isNotEmpty &&
-                  decisions.any(
-                    (d) => d.byStaff.toLowerCase() == currentEmail,
-                  );
-              return Wrap(
+          const Divider(height: 24),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
@@ -288,6 +313,12 @@ class _PostCard extends ConsumerWidget {
                       ),
                       label: const Text('إزالة المنشور'),
                     ),
+                ],
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
                   OutlinedButton.icon(
                     onPressed: (isBusy || alreadyRatedByMe)
                         ? null
@@ -311,8 +342,8 @@ class _PostCard extends ConsumerWidget {
                     label: const Text('قرار خاطئ'),
                   ),
                 ],
-              );
-            },
+              ),
+            ],
           ),
         ],
       ),

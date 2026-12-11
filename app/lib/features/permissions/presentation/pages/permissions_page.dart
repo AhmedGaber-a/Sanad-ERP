@@ -10,6 +10,7 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../providers/permissions_providers.dart';
 
 class PermissionsPage extends ConsumerWidget {
@@ -22,6 +23,7 @@ class PermissionsPage extends ConsumerWidget {
 
     return AppScaffold(
       title: 'الصلاحيات (عرض فقط)',
+      subtitle: 'مراجعة صلاحيات حسابات موظفي النظام الإداري',
       currentRoute: AppRoutes.permissions,
       actions: [
         IconButton(
@@ -30,90 +32,112 @@ class PermissionsPage extends ConsumerWidget {
           tooltip: 'تحديث',
         ),
       ],
-      body: permsAsync.when(
-        loading: () => const LoadingView(),
-        error: (error, _) => ErrorView(
-          message:
-              error is Failure ? error.message : 'تعذر تحميل صلاحيات الموظفين',
-          isInDevelopment: error is FeatureNotAvailableFailure,
-          onRetry: () => ref.invalidate(permissionsListProvider),
-        ),
-        data: (items) {
-          if (items.isEmpty) {
-            return const EmptyView(
-              title: 'لا توجد صلاحيات مسجلة للعرض',
-              icon: Icons.admin_panel_settings_rounded,
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.all(20),
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              return Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceBlue,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.staffEmail.isEmpty
-                                ? 'حساب الموظف'
-                                : item.staffEmail,
-                            style: textTheme.titleMedium,
-                          ),
-                        ),
-                        if (item.role.isNotEmpty)
-                          StatusBadge(
-                            code: 'APPROVED',
-                            customLabel:
-                                AppFormatters.staffRoleLabel(item.role),
-                            tone: StatusTone.info,
-                          ),
-                      ],
-                    ),
-                    if (item.grantedBy != null &&
-                        item.grantedBy!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'منحها: ${item.grantedBy} • ${AppFormatters.formatDate(item.createdAt)}',
-                        style: textTheme.bodySmall,
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    if (item.permissions.isEmpty)
-                      Text(
-                        'لا توجد صلاحيات مخصصة',
-                        style: textTheme.bodySmall,
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: item.permissions
-                            .map(
-                              (p) => Chip(
-                                backgroundColor: AppColors.background,
-                                side: BorderSide(color: AppColors.border),
-                                label: Text(p, style: textTheme.bodySmall),
+      body: Column(
+        children: [
+          PageToolbar(
+            title: 'سجل صلاحيات الموظفين',
+            countLabel: permsAsync.maybeWhen(
+              data: (items) =>
+                  'الإجمالي: ${AppFormatters.formatNumber(items.length)}',
+              orElse: () => null,
+            ),
+          ),
+          Expanded(
+            child: permsAsync.when(
+              loading: () => const LoadingView(),
+              error: (error, _) => ErrorView(
+                message: error is Failure
+                    ? error.message
+                    : 'تعذر تحميل صلاحيات الموظفين',
+                isInDevelopment: error is FeatureNotAvailableFailure,
+                onRetry: () => ref.invalidate(permissionsListProvider),
+              ),
+              data: (items) {
+                if (items.isEmpty) {
+                  return const EmptyView(
+                    title: 'لا توجد صلاحيات مسجلة للعرض',
+                    icon: Icons.admin_panel_settings_rounded,
+                  );
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    return SurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.surfaceBlue,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.admin_panel_settings_rounded,
+                                  color: AppColors.primary,
+                                  size: 20,
+                                ),
                               ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  item.staffEmail.isEmpty
+                                      ? 'حساب الموظف'
+                                      : item.staffEmail,
+                                  style: textTheme.titleMedium,
+                                ),
+                              ),
+                              if (item.role.isNotEmpty)
+                                StatusBadge(
+                                  code: 'APPROVED',
+                                  customLabel:
+                                      AppFormatters.staffRoleLabel(item.role),
+                                  tone: StatusTone.info,
+                                ),
+                            ],
+                          ),
+                          if (item.grantedBy != null &&
+                              item.grantedBy!.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'منحها: ${item.grantedBy} • ${AppFormatters.formatDate(item.createdAt)}',
+                              style: textTheme.bodySmall,
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          if (item.permissions.isEmpty)
+                            Text(
+                              'لا توجد صلاحيات مخصصة',
+                              style: textTheme.bodySmall,
                             )
-                            .toList(),
+                          else
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: item.permissions
+                                  .map(
+                                    (p) => Chip(
+                                      backgroundColor: AppColors.surfaceBlue,
+                                      label: Text(p, style: textTheme.bodySmall),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

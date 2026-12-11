@@ -11,6 +11,7 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../../../submissions/domain/entities/submission.dart';
 import '../../../submissions/presentation/providers/submissions_providers.dart';
 import '../providers/security_review_providers.dart';
@@ -59,6 +60,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
 
     return AppScaffold(
       title: 'الفحص الأمني اليدوي',
+      subtitle: 'فحص استرشادي لكل تسليم دون حجب تلقائي',
       currentRoute: AppRoutes.securityReview,
       actions: [
         IconButton(
@@ -84,28 +86,27 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceBlue,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Text(
-                    'فحص يدوي استرشادي لكل تسليم (مجتاز أو توجد ملاحظة) دون حجب تلقائي.',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
+          PageToolbar(
+            title: 'سجل الفحوصات الأمنية',
+            subtitle:
+                'ملاحظات أمان استرشادية (مجتاز أو توجد ملاحظة) دون حظر تلقائي للتسليم',
+            countLabel: reviewsAsync.maybeWhen(
+              data: (items) =>
+                  'الإجمالي: ${AppFormatters.formatNumber(items.length)}',
+              orElse: () => null,
+            ),
+            trailing: ElevatedButton.icon(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => _CreateSecurityReviewDialog(
+                  initialSubmissionId: selectedSubmissionId,
                 ),
-                const SizedBox(height: 12),
-                if (submissions.isNotEmpty)
-                  DropdownButtonFormField<String>(
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('تسجيل فحص'),
+            ),
+            bottom: submissions.isNotEmpty
+                ? DropdownButtonFormField<String>(
                     initialValue: selectedSubmissionId.isEmpty
                         ? ''
                         : (submissionsById.containsKey(selectedSubmissionId)
@@ -115,6 +116,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                     decoration: const InputDecoration(
                       labelText: 'تصفية حسب التسليم',
                       prefixIcon: Icon(Icons.filter_alt_rounded),
+                      isDense: true,
                     ),
                     items: [
                       const DropdownMenuItem<String>(
@@ -137,8 +139,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                           .state = v ?? '';
                     },
                   )
-                else
-                  Row(
+                : Row(
                     children: [
                       Expanded(
                         child: TextField(
@@ -146,6 +147,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                           decoration: const InputDecoration(
                             hintText: 'تصفية بمعرّف التسليم (اختياري)...',
                             prefixIcon: Icon(Icons.search_rounded),
+                            isDense: true,
                           ),
                           onSubmitted: (v) {
                             ref
@@ -167,8 +169,6 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                       ),
                     ],
                   ),
-              ],
-            ),
           ),
           Expanded(
             child: reviewsAsync.when(
@@ -188,7 +188,7 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                   );
                 }
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 88),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 88),
                   itemCount: items.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
@@ -197,18 +197,32 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                     final heading = sub != null
                         ? '${sub.projectTitle} — ${sub.submitterName}'
                         : 'التسليم: ${r.submissionId}';
-                    return Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
-                      ),
+                    return SurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: r.result == 'PASSED'
+                                      ? AppColors.successBg
+                                      : AppColors.errorBg,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  r.result == 'PASSED'
+                                      ? Icons.verified_rounded
+                                      : Icons.warning_rounded,
+                                  color: r.result == 'PASSED'
+                                      ? AppColors.success
+                                      : AppColors.error,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   heading,
@@ -219,11 +233,21 @@ class _SecurityReviewPageState extends ConsumerState<SecurityReviewPage> {
                             ],
                           ),
                           if (r.notes != null && r.notes!.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text('الملاحظات: ${r.notes}',
-                                style: textTheme.bodyMedium),
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceBlue,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'الملاحظات: ${r.notes}',
+                                style: textTheme.bodyMedium,
+                              ),
+                            ),
                           ],
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 10),
                           Text(
                             '${(r.reviewedBy != null && r.reviewedBy!.isNotEmpty) ? "بواسطة: ${r.reviewedBy} • " : ""}التاريخ: ${AppFormatters.formatDateTime(r.createdAt)}',
                             style: textTheme.bodySmall,

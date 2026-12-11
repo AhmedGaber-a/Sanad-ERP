@@ -6,6 +6,7 @@ import '../../../../core/router/routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/app_scaffold.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -18,36 +19,31 @@ class SettingsPage extends ConsumerWidget {
 
     return AppScaffold(
       title: 'الإعدادات',
+      subtitle: 'بيانات الجلسة الحالية ومعلومات إصدار التطبيق',
       currentRoute: AppRoutes.settings,
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
+            constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceBlue,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
+                SurfaceCard(
+                  backgroundColor: AppColors.surfaceBlue,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('بيانات الحساب الحالي', style: textTheme.titleLarge),
-                      const SizedBox(height: 14),
-                      _SettingRow(
+                      const SizedBox(height: 16),
+                      DetailFieldRow(
                         icon: Icons.email_rounded,
                         label: 'البريد الإلكتروني',
                         value: (session?.email.isNotEmpty ?? false)
                             ? session!.email
                             : 'جلسة مستعادة من التخزين الآمن',
                       ),
-                      const SizedBox(height: 10),
-                      _SettingRow(
+                      DetailFieldRow(
                         icon: Icons.badge_rounded,
                         label: 'الدور الوظيفي',
                         value: AppFormatters.staffRoleLabel(
@@ -58,31 +54,23 @@ class SettingsPage extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
+                SurfaceCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('عن النظام', style: textTheme.titleLarge),
-                      const SizedBox(height: 14),
-                      const _SettingRow(
+                      const SizedBox(height: 16),
+                      const DetailFieldRow(
                         icon: Icons.apartment_rounded,
                         label: 'النظام',
                         value: AppConstants.appName,
                       ),
-                      const SizedBox(height: 10),
-                      const _SettingRow(
+                      const DetailFieldRow(
                         icon: Icons.school_rounded,
                         label: 'المؤسسة',
                         value: AppConstants.instituteName,
                       ),
-                      const SizedBox(height: 10),
-                      const _SettingRow(
+                      const DetailFieldRow(
                         icon: Icons.info_outline_rounded,
                         label: 'إصدار التطبيق',
                         value: AppConstants.appVersion,
@@ -108,40 +96,6 @@ class SettingsPage extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _SettingRow extends StatelessWidget {
-  const _SettingRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 20, color: AppColors.primary),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: textTheme.bodySmall),
-              const SizedBox(height: 2),
-              Text(value, style: textTheme.bodyLarge),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

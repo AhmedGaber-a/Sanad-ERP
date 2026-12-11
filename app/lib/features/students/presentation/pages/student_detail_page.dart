@@ -11,6 +11,7 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../../domain/entities/student.dart';
 import '../providers/students_providers.dart';
 
@@ -28,6 +29,7 @@ class StudentDetailPage extends ConsumerWidget {
 
     return AppScaffold(
       title: 'ملف الطالب',
+      subtitle: 'بيانات الطالب وسجل التسليمات والمشاريع (للقراءة فقط)',
       currentRoute: AppRoutes.students,
       actions: [
         IconButton(
@@ -61,28 +63,24 @@ class _StudentDetailBody extends StatelessWidget {
         student.fullName.isNotEmpty ? student.fullName : student.name;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceBlue,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
+          SurfaceCard(
+            backgroundColor: AppColors.surfaceBlue,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Container(
-                      width: 52,
-                      height: 52,
-                      decoration: const BoxDecoration(
-                        color: AppColors.infoBg,
+                      width: 54,
+                      height: 54,
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
                         shape: BoxShape.circle,
+                        border: Border.all(color: AppColors.border),
                       ),
                       child: const Icon(
                         Icons.school_rounded,
@@ -95,7 +93,7 @@ class _StudentDetailBody extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(displayName, style: textTheme.titleLarge),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(student.email, style: textTheme.bodySmall),
                         ],
                       ),
@@ -107,18 +105,18 @@ class _StudentDetailBody extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 Wrap(
-                  spacing: 16,
-                  runSpacing: 8,
+                  spacing: 12,
+                  runSpacing: 10,
                   children: [
-                    _InfoItem(label: 'الكلية', value: student.college),
-                    _InfoItem(label: 'التخصص', value: student.specialty),
-                    _InfoItem(
+                    _InfoPill(label: 'الكلية', value: student.college),
+                    _InfoPill(label: 'التخصص', value: student.specialty),
+                    _InfoPill(
                       label: 'النقاط',
                       value: AppFormatters.formatNumber(student.points),
                     ),
-                    _InfoItem(
+                    _InfoPill(
                       label: 'تاريخ التسجيل',
                       value: AppFormatters.formatDate(student.createdAt),
                     ),
@@ -128,43 +126,44 @@ class _StudentDetailBody extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          Text('المهارات', style: textTheme.titleLarge),
-          const SizedBox(height: 10),
-          if (student.skills.isEmpty && student.extraSkills.isEmpty)
-            const EmptyView(title: 'لا توجد مهارات مسجلة')
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+          SurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ...student.skills,
-                ...student.extraSkills,
-              ]
-                  .map(
-                    (skill) => Chip(
-                      backgroundColor: AppColors.surfaceMint,
-                      side: BorderSide(color: AppColors.border),
-                      label: Text(skill, style: textTheme.bodySmall),
-                    ),
-                  )
-                  .toList(),
+                Text('المهارات', style: textTheme.titleMedium),
+                const SizedBox(height: 12),
+                if (student.skills.isEmpty && student.extraSkills.isEmpty)
+                  Text('لا توجد مهارات مسجلة', style: textTheme.bodySmall)
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ...student.skills,
+                      ...student.extraSkills,
+                    ]
+                        .map(
+                          (skill) => Chip(
+                            backgroundColor: AppColors.surfaceMint,
+                            label: Text(skill, style: textTheme.bodySmall),
+                          ),
+                        )
+                        .toList(),
+                  ),
+              ],
             ),
-          const SizedBox(height: 24),
+          ),
+          const SizedBox(height: 20),
           Text('التسليمات الفردية الأخيرة', style: textTheme.titleLarge),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           if (student.soloSubmissions.isEmpty)
             const EmptyView(title: 'لا توجد تسليمات فردية مسجلة')
           else
             ...student.soloSubmissions.map(
               (sub) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Container(
+                child: SurfaceCard(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -186,7 +185,10 @@ class _StudentDetailBody extends StatelessWidget {
                               const SizedBox(height: 4),
                               Text(
                                 'التقييم العملي: ${AppFormatters.formatNumber(sub.grade!)}',
-                                style: textTheme.bodySmall,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ],
                           ],
@@ -198,22 +200,18 @@ class _StudentDetailBody extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           Text('المشاريع المنجزة على المنصة', style: textTheme.titleLarge),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           if (student.platformProjects.isEmpty)
             const EmptyView(title: 'لا توجد مشاريع منجزة بعد')
           else
             ...student.platformProjects.map(
               (proj) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Container(
+                child: SurfaceCard(
+                  backgroundColor: AppColors.surfaceMint,
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceMint,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -242,8 +240,8 @@ class _StudentDetailBody extends StatelessWidget {
   }
 }
 
-class _InfoItem extends StatelessWidget {
-  const _InfoItem({required this.label, required this.value});
+class _InfoPill extends StatelessWidget {
+  const _InfoPill({required this.label, required this.value});
 
   final String label;
   final String value;
@@ -251,9 +249,25 @@ class _InfoItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return Text(
-      '$label: ${value.isEmpty ? "—" : value}',
-      style: textTheme.bodyMedium,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: textTheme.labelSmall),
+          const SizedBox(height: 2),
+          Text(
+            value.isEmpty ? '—' : value,
+            style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
     );
   }
 }

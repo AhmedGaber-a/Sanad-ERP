@@ -11,6 +11,8 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
+import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../../domain/entities/student.dart';
 import '../providers/students_providers.dart';
 
@@ -41,9 +43,14 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
   Widget build(BuildContext context) {
     final query = ref.watch(studentsQueryProvider);
     final studentsAsync = ref.watch(studentsListProvider);
+    final totalCount = studentsAsync.maybeWhen(
+      data: (d) => d.total,
+      orElse: () => null,
+    );
 
     return AppScaffold(
       title: 'الطلاب',
+      subtitle: 'دليل الطلاب المسجلين وملفاتهم العملية (للقراءة فقط)',
       currentRoute: AppRoutes.students,
       actions: [
         IconButton(
@@ -54,9 +61,12 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
       ],
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: Row(
+          PageToolbar(
+            title: 'قائمة الطلاب',
+            countLabel: totalCount == null
+                ? null
+                : 'الإجمالي: ${AppFormatters.formatNumber(totalCount)}',
+            bottom: Row(
               children: [
                 Expanded(
                   child: TextField(
@@ -66,6 +76,7 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
                     decoration: const InputDecoration(
                       hintText: 'ابحث بالاسم أو البريد الإلكتروني...',
                       prefixIcon: Icon(Icons.search_rounded),
+                      isDense: true,
                     ),
                   ),
                 ),
@@ -137,90 +148,37 @@ class _StudentsListBody extends StatelessWidget {
     return Column(
       children: [
         Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.all(20),
-            itemCount: data.items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final student = data.items[index];
-              return Material(
-                color: AppColors.surfaceBlue,
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () =>
-                      context.push(AppRoutes.studentDetails(student.id)),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(
-                            color: AppColors.infoBg,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.person_rounded,
-                            color: AppColors.info,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                student.fullName.isEmpty
-                                    ? 'طالب بدون اسم'
-                                    : student.fullName,
-                                style: textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                student.email,
-                                style: textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: [
-                                  if (student.college.isNotEmpty)
-                                    Text(
-                                      'الكلية: ${student.college}',
-                                      style: textTheme.labelMedium,
-                                    ),
-                                  if (student.academicYear != null)
-                                    Text(
-                                      'الفرقة: ${AppFormatters.formatNumber(student.academicYear!)}',
-                                      style: textTheme.labelMedium,
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 16,
-                          color: AppColors.textSecondary,
-                        ),
-                      ],
-                    ),
-                  ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 900 ? 2 : 1;
+              if (columns == 1) {
+                return ListView.separated(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: data.items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) =>
+                      _StudentCard(student: data.items[index]),
+                );
+              }
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Wrap(
+                  spacing: 16,
+                  runSpacing: 16,
+                  children: [
+                    for (final student in data.items)
+                      SizedBox(
+                        width: (constraints.maxWidth - 48 - 16) / 2,
+                        child: _StudentCard(student: student),
+                      ),
+                  ],
                 ),
               );
             },
           ),
         ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           decoration: BoxDecoration(
             color: AppColors.background,
             border: Border(top: BorderSide(color: AppColors.border)),
@@ -228,26 +186,102 @@ class _StudentsListBody extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              OutlinedButton(
+              OutlinedButton.icon(
                 onPressed: currentPage > 1
                     ? () => onPageChanged(currentPage - 1)
                     : null,
-                child: const Text('السابق'),
+                icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                label: const Text('السابق'),
               ),
               Text(
                 'صفحة ${AppFormatters.formatNumber(currentPage)} من ${AppFormatters.formatNumber(totalPages)}',
                 style: textTheme.bodyMedium,
               ),
-              OutlinedButton(
+              OutlinedButton.icon(
                 onPressed: currentPage < totalPages
                     ? () => onPageChanged(currentPage + 1)
                     : null,
-                child: const Text('التالي'),
+                icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                label: const Text('التالي'),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _StudentCard extends StatelessWidget {
+  const _StudentCard({required this.student});
+
+  final StudentSummary student;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return SurfaceCard(
+      onTap: () => context.push(AppRoutes.studentDetails(student.id)),
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: const BoxDecoration(
+              color: AppColors.infoBg,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.person_rounded,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  student.fullName.isEmpty ? 'طالب بدون اسم' : student.fullName,
+                  style: textTheme.titleMedium,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  student.email,
+                  style: textTheme.bodySmall,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    if (student.college.isNotEmpty)
+                      StatusBadge(
+                        code: 'INFO',
+                        customLabel: student.college,
+                        tone: StatusTone.info,
+                      ),
+                    if (student.academicYear != null)
+                      StatusBadge(
+                        code: 'YEAR',
+                        customLabel:
+                            'الفرقة ${AppFormatters.formatNumber(student.academicYear!)}',
+                        tone: StatusTone.success,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 15,
+            color: AppColors.textSecondary,
+          ),
+        ],
+      ),
     );
   }
 }

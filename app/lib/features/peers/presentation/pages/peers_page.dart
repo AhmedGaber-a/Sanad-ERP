@@ -10,6 +10,7 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../providers/peers_providers.dart';
 
 class PeersPage extends ConsumerWidget {
@@ -23,6 +24,7 @@ class PeersPage extends ConsumerWidget {
 
     return AppScaffold(
       title: 'تبادل المهارات (عرض فقط)',
+      subtitle: 'متابعة جلسات التعليم وتبادل المهارات بين الطلاب',
       currentRoute: AppRoutes.peers,
       actions: [
         IconButton(
@@ -34,18 +36,18 @@ class PeersPage extends ConsumerWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              border: Border(bottom: BorderSide(color: AppColors.border)),
+          PageToolbar(
+            title: 'سجلات تبادل المهارات',
+            countLabel: peersAsync.maybeWhen(
+              data: (items) =>
+                  'الإجمالي: ${AppFormatters.formatNumber(items.length)}',
+              orElse: () => null,
             ),
-            child: Wrap(
+            bottom: Wrap(
               spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('الحالة:', style: textTheme.labelLarge),
                 for (final (value, label) in const <(String?, String)>[
                   (null, 'الكل'),
                   ('PASSED', 'ناجح'),
@@ -55,7 +57,6 @@ class PeersPage extends ConsumerWidget {
                   ChoiceChip(
                     label: Text(label),
                     selected: selectedStatus == value,
-                    selectedColor: AppColors.surfaceBlue,
                     onSelected: (_) {
                       ref.read(peersStatusFilterProvider.notifier).state =
                           value;
@@ -87,18 +88,26 @@ class PeersPage extends ConsumerWidget {
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final item = items[index];
-                    return Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceMint,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
-                      ),
+                    return SurfaceCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceMint,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.handshake_rounded,
+                                  color: AppColors.success,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   item.skill,
@@ -108,19 +117,21 @@ class PeersPage extends ConsumerWidget {
                               StatusBadge(code: item.status),
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'المُعلِّم: ${item.teacherName} (${item.teacherCollege})',
-                            style: textTheme.bodyMedium,
+                          const SizedBox(height: 12),
+                          DetailFieldRow(
+                            icon: Icons.school_rounded,
+                            label: 'المُعلِّم',
+                            value: '${item.teacherName} (${item.teacherCollege})',
+                          ),
+                          DetailFieldRow(
+                            icon: Icons.person_outline_rounded,
+                            label: 'المتعلِّم',
+                            value: '${item.learnerName} (${item.learnerCollege})',
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            'المتعلِّم: ${item.learnerName} (${item.learnerCollege})',
-                            style: textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 8),
                           Wrap(
                             spacing: 16,
+                            runSpacing: 6,
                             children: [
                               Text(
                                 'المحاولات: ${AppFormatters.formatNumber(item.attempts)}',
@@ -129,7 +140,10 @@ class PeersPage extends ConsumerWidget {
                               if (item.score != null)
                                 Text(
                                   'النتيجة: ${AppFormatters.formatNumber(item.score!)}',
-                                  style: textTheme.bodySmall,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               Text(
                                 'التاريخ: ${AppFormatters.formatDate(item.createdAt)}',

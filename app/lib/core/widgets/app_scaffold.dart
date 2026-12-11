@@ -115,12 +115,13 @@ const List<_NavGroup> _erpNavGroups = [
 
 /// Responsive white RTL application scaffold with grouped desktop sidebar
 /// and phone drawer navigation.
-class AppScaffold extends StatelessWidget {
+class AppScaffold extends ConsumerWidget {
   const AppScaffold({
     super.key,
     required this.title,
     required this.currentRoute,
     required this.body,
+    this.subtitle,
     this.actions,
     this.floatingActionButton,
   });
@@ -128,13 +129,16 @@ class AppScaffold extends StatelessWidget {
   final String title;
   final String currentRoute;
   final Widget body;
+  final String? subtitle;
   final List<Widget>? actions;
   final Widget? floatingActionButton;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 880;
+    final session = ref.watch(authControllerProvider).session;
+    final textTheme = Theme.of(context).textTheme;
 
     if (isWide) {
       return Scaffold(
@@ -143,7 +147,7 @@ class AppScaffold extends StatelessWidget {
         body: Row(
           children: [
             Container(
-              width: 272,
+              width: 276,
               decoration: BoxDecoration(
                 color: AppColors.background,
                 border: Border(
@@ -155,10 +159,71 @@ class AppScaffold extends StatelessWidget {
             Expanded(
               child: Column(
                 children: [
-                  AppBar(
-                    automaticallyImplyLeading: false,
-                    title: Text(title),
-                    actions: actions,
+                  Container(
+                    height: 68,
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      border: Border(
+                        bottom: BorderSide(color: AppColors.border),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: textTheme.titleLarge,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              if (subtitle != null && subtitle!.isNotEmpty)
+                                Text(
+                                  subtitle!,
+                                  style: textTheme.labelSmall,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (session != null) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceBlue,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.verified_user_rounded,
+                                  size: 15,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  AppFormatters.staffRoleLabel(session.role),
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        if (actions != null) ...actions!,
+                      ],
+                    ),
                   ),
                   Expanded(
                     child: Container(
@@ -289,50 +354,67 @@ class _SidebarContent extends ConsumerWidget {
             ),
           ),
           if (session != null)
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceBlue,
-                border: Border(top: BorderSide(color: AppColors.border)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: const BoxDecoration(
-                      color: AppColors.infoBg,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.badge_rounded,
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
+            Material(
+              color: AppColors.surfaceBlue,
+              child: InkWell(
+                onTap: () {
+                  if (closeDrawerOnTap) {
+                    Navigator.of(context).pop();
+                  }
+                  if (currentRoute != AppRoutes.settings) {
+                    context.go(AppRoutes.settings);
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: AppColors.border)),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          AppFormatters.staffRoleLabel(session.role),
-                          style: textTheme.labelLarge?.copyWith(
-                            color: AppColors.primary,
-                          ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: const BoxDecoration(
+                          color: AppColors.infoBg,
+                          shape: BoxShape.circle,
                         ),
-                        if (session.email.isNotEmpty)
-                          Text(
-                            session.email,
-                            style: textTheme.labelSmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                      ],
-                    ),
+                        child: const Icon(
+                          Icons.badge_rounded,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              AppFormatters.staffRoleLabel(session.role),
+                              style: textTheme.labelLarge?.copyWith(
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            if (session.email.isNotEmpty)
+                              Text(
+                                session.email,
+                                style: textTheme.labelSmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.settings_rounded,
+                        size: 16,
+                        color: AppColors.textSecondary,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
         ],
@@ -370,9 +452,19 @@ class _SidebarNavTile extends StatelessWidget {
           }
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
           child: Row(
             children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: 3,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: selected ? AppColors.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(width: 9),
               Icon(
                 item.icon,
                 size: 20,

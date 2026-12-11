@@ -9,6 +9,7 @@ import '../../../../core/widgets/app_scaffold.dart';
 import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
+import '../../../../core/widgets/surface_card.dart';
 import '../providers/audit_providers.dart';
 
 class AuditPage extends ConsumerWidget {
@@ -22,6 +23,7 @@ class AuditPage extends ConsumerWidget {
 
     return AppScaffold(
       title: 'سجل التدقيق',
+      subtitle: 'تتبّع جميع العمليات الإدارية المسجلة بالمنفّذ والوقت',
       currentRoute: AppRoutes.audit,
       actions: [
         IconButton(
@@ -32,27 +34,27 @@ class AuditPage extends ConsumerWidget {
       ],
       body: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              border: Border(bottom: BorderSide(color: AppColors.border)),
+          PageToolbar(
+            title: 'آخر العمليات المسجلة',
+            countLabel: logsAsync.maybeWhen(
+              data: (items) =>
+                  'السجلات: ${AppFormatters.formatNumber(items.length)}',
+              orElse: () => null,
             ),
-            child: Row(
+            bottom: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text('عدد السجلات:', style: textTheme.labelLarge),
-                const SizedBox(width: 10),
-                for (final count in const [20, 50, 200]) ...[
+                Text('الحد الأقصى للعرض:', style: textTheme.labelLarge),
+                for (final count in const [20, 50, 200])
                   ChoiceChip(
                     label: Text(AppFormatters.formatNumber(count)),
                     selected: limit == count,
-                    selectedColor: AppColors.surfaceBlue,
                     onSelected: (_) {
                       ref.read(auditLimitProvider.notifier).state = count;
                     },
                   ),
-                  const SizedBox(width: 8),
-                ],
               ],
             ),
           ),
@@ -78,18 +80,27 @@ class AuditPage extends ConsumerWidget {
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final entry = items[index];
-                    return Container(
+                    return SurfaceCard(
                       padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceBlue,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
-                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceBlue,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.history_rounded,
+                                  color: AppColors.primary,
+                                  size: 18,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   entry.action,
@@ -104,7 +115,7 @@ class AuditPage extends ConsumerWidget {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 10),
                           Text(
                             'المنفّذ: ${entry.actor}',
                             style: textTheme.bodyMedium,

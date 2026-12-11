@@ -12,17 +12,57 @@ import '../../../../core/widgets/empty_view.dart';
 import '../../../../core/widgets/error_view.dart';
 import '../../../../core/widgets/loading_view.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/widgets/surface_card.dart';
+import '../../domain/entities/practical_project.dart';
 import '../providers/projects_providers.dart';
 
-class ProjectsPage extends ConsumerWidget {
+class ProjectsPage extends ConsumerStatefulWidget {
   const ProjectsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProjectsPage> createState() => _ProjectsPageState();
+}
+
+class _ProjectsPageState extends ConsumerState<ProjectsPage> {
+  final _searchController = TextEditingController();
+  String _search = '';
+  String _typeFilter = 'ALL';
+  String _statusFilter = 'ALL';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<PracticalProject> _applyFilters(List<PracticalProject> items) {
+    return items.where((p) {
+      if (_typeFilter != 'ALL' && p.type.toUpperCase() != _typeFilter) {
+        return false;
+      }
+      if (_statusFilter == 'PUBLISHED' && !p.isPublished) return false;
+      if (_statusFilter == 'DRAFT' && p.isPublished) return false;
+      if (_search.isNotEmpty) {
+        final q = _search.toLowerCase();
+        return p.title.toLowerCase().contains(q) ||
+            p.domain.toLowerCase().contains(q) ||
+            p.description.toLowerCase().contains(q);
+      }
+      return true;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final projectsAsync = ref.watch(projectsListProvider);
+    final count = projectsAsync.maybeWhen(
+      data: (items) => _applyFilters(items).length,
+      orElse: () => null,
+    );
 
     return AppScaffold(
       title: 'المشاريع العملية',
+      subtitle: 'نشر الحالات العملية الفردية والجماعية وتنظيم نشرها',
       currentRoute: AppRoutes.projects,
       actions: [
         IconButton(
@@ -38,92 +78,117 @@ class ProjectsPage extends ConsumerWidget {
         icon: const Icon(Icons.add_rounded),
         label: const Text('حالة عملية جديدة'),
       ),
-      body: projectsAsync.when(
-        loading: () => const LoadingView(),
-        error: (error, _) => ErrorView(
-          message:
-              error is Failure ? error.message : 'تعذر تحميل المشاريع العملية',
-          isInDevelopment: error is FeatureNotAvailableFailure,
-          onRetry: () => ref.invalidate(projectsListProvider),
-        ),
-        data: (items) {
-          if (items.isEmpty) {
-            return EmptyView(
-              title: 'لا توجد حالات عملية منشورة بعد',
-              icon: Icons.work_outline_rounded,
-              action: ElevatedButton.icon(
-                onPressed: () => _openCreateDialog(context),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('إنشاء حالة عملية'),
-              ),
-            );
-          }
-
-          final textTheme = Theme.of(context).textTheme;
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 88),
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final project = items[index];
-              return Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceBlue,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      body: Column(
+        children: [
+          PageToolbar(
+            title: 'قائمة الحالات العملية',
+            countLabel: count == null
+                ? null
+                : 'الإجمالي: ${AppFormatters.formatNumber(count)}',
+            trailing: ElevatedButton.icon(
+              onPressed: () => _openCreateDialog(context),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('إنشاء حالة'),
+            ),
+            bottom: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(project.title, style: textTheme.titleMedium),
-                        ),
-                        StatusBadge(
-                          code: project.isPublished ? 'PUBLISHED' : 'DRAFT',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (project.description.isNotEmpty)
-                      Text(
-                        project.description,
-                        style: textTheme.bodySmall,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                    for (final (code, label) in const [
+                      ('ALL', 'كل الأنواع'),
+                      ('SOLO', 'فردي'),
+                      ('TEAM', 'جماعي'),
+                    ])
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _typeFilter == code,
+                        onSelected: (_) => setState(() => _typeFilter = code),
                       ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 6,
-                      children: [
-                        StatusBadge(
-                          code: project.type,
-                          customLabel:
-                              AppFormatters.projectTypeLabel(project.type),
-                          tone: StatusTone.info,
-                        ),
-                        if (project.domain.isNotEmpty)
-                          Text(
-                            'المجال: ${project.domain}',
-                            style: textTheme.bodySmall,
-                          ),
-                        Text(
-                          project.visibility == 'PUBLIC'
-                              ? 'حالة عامة'
-                              : 'مرتبطة بمقرر (${project.academicOfferingId ?? "—"})',
-                          style: textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                    const SizedBox(width: 8),
+                    for (final (code, label) in const [
+                      ('ALL', 'كل الحالات'),
+                      ('PUBLISHED', 'منشور'),
+                      ('DRAFT', 'مسودة'),
+                    ])
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _statusFilter == code,
+                        onSelected: (_) => setState(() => _statusFilter = code),
+                      ),
                   ],
                 ),
-              );
-            },
-          );
-        },
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _searchController,
+                  onChanged: (v) => setState(() => _search = v.trim()),
+                  decoration: const InputDecoration(
+                    hintText: 'ابحث بعنوان الحالة أو المجال...',
+                    prefixIcon: Icon(Icons.search_rounded),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: projectsAsync.when(
+              loading: () => const LoadingView(),
+              error: (error, _) => ErrorView(
+                message: error is Failure
+                    ? error.message
+                    : 'تعذر تحميل المشاريع العملية',
+                isInDevelopment: error is FeatureNotAvailableFailure,
+                onRetry: () => ref.invalidate(projectsListProvider),
+              ),
+              data: (rawItems) {
+                final items = _applyFilters(rawItems);
+                if (items.isEmpty) {
+                  return EmptyView(
+                    title: 'لا توجد حالات عملية مطابقة',
+                    icon: Icons.work_outline_rounded,
+                    action: ElevatedButton.icon(
+                      onPressed: () => _openCreateDialog(context),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('إنشاء حالة عملية'),
+                    ),
+                  );
+                }
+
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 900 ? 2 : 1;
+                    if (columns == 1) {
+                      return ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 88),
+                        itemCount: items.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) =>
+                            _ProjectCard(project: items[index]),
+                      );
+                    }
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 88),
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 16,
+                        children: [
+                          for (final project in items)
+                            SizedBox(
+                              width: (constraints.maxWidth - 48 - 16) / 2,
+                              child: _ProjectCard(project: project),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -132,6 +197,105 @@ class ProjectsPage extends ConsumerWidget {
     await showDialog<void>(
       context: context,
       builder: (_) => const _CreateProjectDialog(),
+    );
+  }
+}
+
+class _ProjectCard extends StatelessWidget {
+  const _ProjectCard({required this.project});
+
+  final PracticalProject project;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return SurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceBlue,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.work_outline_rounded,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(project.title, style: textTheme.titleMedium),
+              ),
+              StatusBadge(
+                code: project.isPublished ? 'PUBLISHED' : 'DRAFT',
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (project.description.isNotEmpty)
+            Text(
+              project.description,
+              style: textTheme.bodySmall,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              StatusBadge(
+                code: project.type,
+                customLabel: AppFormatters.projectTypeLabel(project.type),
+                tone: StatusTone.info,
+              ),
+              if (project.domain.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceBlue,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    project.domain,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceMint,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  project.visibility == 'PUBLIC'
+                      ? 'حالة عامة'
+                      : 'مقرر (${project.academicOfferingId ?? "—"})',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -258,7 +422,7 @@ class _CreateProjectDialogState extends ConsumerState<_CreateProjectDialog> {
                         backgroundColor: AppColors.surfaceBlue,
                         onPressed: isSubmitting
                             ? null
-                            : () => _domainController.text = d,
+                            : () => setState(() => _domainController.text = d),
                       ),
                   ],
                 ),
